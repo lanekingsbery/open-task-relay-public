@@ -11,6 +11,18 @@ const micromatch=require('micromatch');
 const installed=require.resolve('braces',{paths:[dirname(require.resolve('micromatch'))]});
 const braces=require(installed);
 
+test('Terser respects includeSources when composing an input source map',async()=>{
+ const {minify}=require('terser');
+ const input={version:3,sources:['original.ts'],names:[],mappings:'AAAA',sourcesContent:['// synthetic source marker']};
+ for(const includeSources of [false,true]){
+  const result=await minify({'bundle.js':'console.log(42);'},{sourceMap:{content:input,includeSources}});
+  const map=JSON.parse(result.map);
+  assert.deepEqual(map.sources,['original.ts']);
+  if(includeSources) assert.deepEqual(map.sourcesContent,['// synthetic source marker']);
+  else assert.ok(!result.map.includes('synthetic source marker'));
+ }
+});
+
 test('Satori uses patched fflate and rejects malformed ZIP64 input within a bounded time',()=>{
  const fflatePath=require.resolve('fflate',{paths:[dirname(require.resolve('satori'))]});
  const {zipSync,unzipSync,strToU8}=require(fflatePath);
