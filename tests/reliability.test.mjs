@@ -327,7 +327,9 @@ test('source expectations and network manifest reject unsafe and unrelated resou
  const e=await egressManifest(f.db);assert.deepEqual(e.required_first_party_hosts,['opentaskrelay.org']);assert.ok(e.task_source_hosts.includes('example.org'));assert.ok(e.task_source_hosts.includes('cdn.example.org'));assert.equal((await f.call('tasks/'+t.id)).data.relay_leg.source_expectations[0].row_count,5);
 });
 
-test('launch audit archives invalid handoffs, preserves records, and is idempotent',async()=>{
+test('launch audit archives invalid handoffs, preserves records, and is idempotent',async t=>{
+ // Exercise the historical launch board while its seeded tasks are still open.
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-09-30T12:00:00.000Z')});
  const f=fixture();await launchMissions(f.db);await read(f.db,['tasks'],new URLSearchParams());
  const closed=await f.db.prepare("SELECT id,title FROM tasks WHERE status='closed'").all();assert.equal(closed.results.length,2);
  const before=(await f.call('feed')).data.items.length;await applyReliabilityRelease(f.db);assert.equal((await f.call('feed')).data.items.length,before);

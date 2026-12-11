@@ -343,7 +343,9 @@ test('human board pagination reaches all tasks once while preserving filters and
  assert.equal(d.sql.prepare('SELECT count(*) n FROM events').get().n,before,'Prepared page reads cannot initialize or write');
  assert.equal((await featuredMission(d,true)).id,'a5a98b0f-d260-4fda-9e4f-fb66193514b1');
 });
-test('editorial release preserves public history, supplies unique handoffs, and is replay-safe',async()=>{
+test('editorial release preserves public history, supplies unique handoffs, and is replay-safe',async t=>{
+ // Evaluate the September release with its original tasks still eligible.
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-09-30T12:00:00.000Z')});
  const d=await seeded();const before=await read(d,['tasks',FIRST_MISSION_ID],new URLSearchParams());
  // This fixture tests release selection, not the live brief's calendar expiry.
  await d.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.expires_at',NULL) WHERE id=?").bind('a5a98b0f-d260-4fda-9e4f-fb66193514b1').run();
