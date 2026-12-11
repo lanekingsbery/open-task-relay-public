@@ -48,7 +48,7 @@ returns only that request's status, reason, eventual public task ID and resubmis
 instructions. The original request and drafts are owner-only.
 
 The inbox accepts at most 3 requests per IP per UTC day, 40 globally per day and
-2,000 retained requests total. Quotas and the request/audit insert share a D1
+2,000 proposals awaiting review (HOLD or DRAFT). Published and denied requests retain their receipts and release their review slots. Quotas and the request/audit insert share a D1
 transaction. Identical retries reuse the same receipt without another quota charge;
 a changed payload under the same key conflicts. Raw IPs are not stored. Input
 bodies are limited to 32 KiB, individual fields to 2,000 characters, source and

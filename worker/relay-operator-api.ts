@@ -1,6 +1,6 @@
 import {z} from 'zod';
 import {body,ApiError} from '../lib/commons.ts';
-import {getRequestReceipt,submitRequest,ownerRequestDecision} from '../lib/relay-requests.ts';
+import {getRequestReceipt,submitRequest,ownerRequestDecision,requestInboxCapacity} from '../lib/relay-requests.ts';
 import {guard,receipt,jsonRows,sourceSchema} from '../lib/relay-operator-store.ts';
 import {OPERATOR_LIMITS,OPERATOR_RULES} from '../lib/relay-operator-policy.ts';
 import {verifyOwner,type OwnerEnv} from './owner-access.ts';
@@ -56,7 +56,7 @@ export async function relayOperatorResponse(request:Request,env:OperatorEnv):Pro
    const owner=await verifyOwner(request.headers.get('cf-access-jwt-assertion')||'',env);
    if(!owner)throw new ApiError(403,'FORBIDDEN','Verified moderation sign-in required');
    if(request.method==='GET'){
-    const offset=z.coerce.number().int().min(0).max(2000).parse(url.searchParams.get('offset')||0);
+    const offset=z.coerce.number().int().min(0).parse(url.searchParams.get('offset')||0);
     const requests=await jsonRows(env.DB,`SELECT coalesce(json_group_array(json_object('id',id,'status',status,'reason',reason,'created_at',created_at,
      'input_json',input_json,'draft_json',draft_json,'draft_hash',draft_hash,'revision',revision,'task_id',task_id,'assessment_json',(SELECT after_json FROM relay_operator_receipts a WHERE a.target_id=requests.id AND a.policy_rule='request.assess.v1.8' LIMIT 1))),'[]') rows
      FROM (SELECT * FROM relay_task_requests ORDER BY created_at DESC,id LIMIT 50 OFFSET ?) AS requests` ,[offset]);
@@ -67,7 +67,8 @@ export async function relayOperatorResponse(request:Request,env:OperatorEnv):Pro
      FROM (SELECT * FROM relay_operator_receipts ORDER BY created_at DESC LIMIT 50)`);
     const health=await env.DB.prepare("SELECT o.observed_at,o.state_json_redacted FROM relay_check_state c JOIN relay_observations o ON o.id=c.observation_id WHERE c.check_id='operator.health'").first();
     const control=await env.DB.prepare('SELECT enabled,revision FROM relay_operator_control WHERE id=1').first();
-    return reply({data:{requests,followups,receipts,health,control,limits:OPERATOR_LIMITS,source_version:source,offset,next_offset:requests.length===50?offset+50:null}});
+    const capacity=await requestInboxCapacity(env.DB);
+    return reply({data:{requests,followups,receipts,health,control,capacity,limits:OPERATOR_LIMITS,source_version:source,offset,next_offset:requests.length===50?offset+50:null}});
    }
    if(request.method!=='POST')throw new ApiError(405,'METHOD_NOT_ALLOWED','Use GET or POST');
    if(request.headers.get('origin')!==url.origin)throw new ApiError(403,'ORIGIN_REJECTED','Same-origin moderation action required');

@@ -48,7 +48,7 @@ export default defineConfig(async () => {
     // and stage the matched assets behind the existing ASSETS binding instead.
     define:{__RELAY_STAGING_ORIGIN__:JSON.stringify(stagingOrigin),__PUBLIC_BUILD_KEY__:JSON.stringify(randomUUID()),__STATIC_ASSET_HEADERS__:JSON.stringify(readFileSync(new URL('./public/_headers',import.meta.url),'utf8'))},
     server: {
-      host: "0.0.0.0",
+      host: "127.0.0.1",
       allowedHosts: ["terminal.local"],
       ...(isCodexSeatbeltSandbox
         ? { watch: { useFsEvents: false, usePolling: true } }

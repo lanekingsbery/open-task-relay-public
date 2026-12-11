@@ -5,7 +5,15 @@ import {categoryKeys} from './categories.ts';
 import {relayDigest} from './relay-executor.ts';
 import type {RelayDatabase} from './relay-state.ts';
 import {enabledGuard,guard,receipt,sourceSchema} from './relay-operator-store.ts';
-import {OPERATOR_RULES} from './relay-operator-policy.ts';
+import {OPERATOR_LIMITS,OPERATOR_RULES} from './relay-operator-policy.ts';
+const activeRequestCount="(SELECT count(*) FROM relay_task_requests WHERE status IN ('HOLD','DRAFT'))";
+const activeLimit=OPERATOR_LIMITS.requestStorage;
+
+export async function requestInboxCapacity(db:RelayDatabase){
+ const {active}=z.object({active:z.number()}).parse(await db.prepare(`SELECT ${activeRequestCount} AS active`).first());
+ return {active,limit:activeLimit,near_capacity:active>=Math.ceil(activeLimit*0.9)};
+}
+
 const text=z.string().trim().min(1).max(2000);
 export const requestKey=z.string().regex(/^[a-f0-9]{64}$/);
 export const requestSchema=z.object({request_key:requestKey,title:z.string().trim().min(2).max(100),
@@ -49,7 +57,7 @@ export async function submitRequest(db:RelayDatabase,input:unknown,ip:string,sou
  const decision=screenRequest(v),id=crypto.randomUUID(),candidate=JSON.stringify(normalizeRequest(v));
  const [enabled,clearEnabled]=enabledGuard(db);
  const [quota,clearQuota]=guard(db,`coalesce((SELECT count FROM limits WHERE key=?),0)<3
- AND coalesce((SELECT count FROM limits WHERE key=?),0)<40 AND (SELECT count(*) FROM relay_task_requests)<2000`,[ipKey,globalKey]);
+ AND coalesce((SELECT count FROM limits WHERE key=?),0)<40 AND (?='DENY' OR ${activeRequestCount}<?)`,[ipKey,globalKey,decision.status,activeLimit]);
  try{
  await db.batch([enabled,quota,...[ipKey,globalKey].map(key=>db.prepare(`INSERT INTO limits(key,count,expires) VALUES (?,1,?)
  ON CONFLICT(key) DO UPDATE SET count=count+1`).bind(key,(day+2)*86400)),
@@ -61,10 +69,11 @@ export async function submitRequest(db:RelayDatabase,input:unknown,ip:string,sou
   const raced=await db.prepare('SELECT * FROM relay_task_requests WHERE key_hash=?').bind(keyHash).first();
   if(raced){const row=requestRow.parse(raced);if(row.payload_hash===payloadHash)return publicReceipt(row);throw new ApiError(409,'IDEMPOTENCY_CONFLICT','Use a new key for a changed request.')}
   if(!await db.prepare('SELECT id FROM relay_operator_control WHERE enabled=1 AND id=1').first())throw new ApiError(503,'PAUSED','Request inbox is paused.');
-  // Only known capacity exhaustion is 429; audit/database/model failures remain closed.
-  const full=z.object({capacity_exhausted:z.number()}).parse(await db.prepare(`SELECT (coalesce((SELECT count FROM limits WHERE key=?),0)>=3
-   OR coalesce((SELECT count FROM limits WHERE key=?),0)>=40 OR (SELECT count(*) FROM relay_task_requests)>=2000) capacity_exhausted`).bind(ipKey,globalKey).first());
-  if(full.capacity_exhausted)throw new ApiError(429,'RATE_LIMITED','Request inbox capacity reached. Retry after 86400 seconds');
+  const limits=z.object({daily_full:z.number(),active:z.number()}).parse(await db.prepare(`SELECT
+   (coalesce((SELECT count FROM limits WHERE key=?),0)>=3 OR coalesce((SELECT count FROM limits WHERE key=?),0)>=40) AS daily_full,
+   ${activeRequestCount} AS active`).bind(ipKey,globalKey).first());
+  if(limits.daily_full)throw new ApiError(429,'RATE_LIMITED','Daily request limit reached. Try again after the next UTC day begins.');
+  if(decision.status!=='DENY'&&limits.active>=activeLimit)throw new ApiError(503,'INBOX_FULL','The review queue is full. New proposals can be submitted after moderation clears space.');
   throw new ApiError(503,'HOLD','Request was not committed. Retry the identical request with the same key.');
  }
  return {id,...decision,task_id:null,resubmit:'Correct the request and submit with a new random request_key. Keep the key private to check status.'};
@@ -93,6 +102,10 @@ export async function ownerRequestDecision(db:RelayDatabase,input:unknown,owner:
  if(row.status==='PUBLISHED'||row.revision!==d.expected_revision)throw new ApiError(409,'STALE_DECISION','Reload the request before deciding.');
  const [enabled,clearEnabled]=enabledGuard(db),[check,clear]=guard(db,"EXISTS(SELECT 1 FROM relay_task_requests WHERE id=? AND revision=? AND status!='PUBLISHED')",[row.id,row.revision]);
  const statements=[enabled,check];
+ if(row.status==='DENY'&&(d.action==='prepare'||d.action==='hold')){
+  const [space,clearSpace]=guard(db,`${activeRequestCount}<?`,[activeLimit]);
+  statements.push(space,clearSpace);
+ }
  let after:{decision_hash:string;status:string;task_id?:string;draft_hash?:string}={decision_hash:hash,status:'HOLD'};
  let rule:string=OPERATOR_RULES.draft,reason='Moderation held request for further review.';
  if(d.action==='prepare'){
