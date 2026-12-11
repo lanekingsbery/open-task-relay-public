@@ -686,7 +686,6 @@
     "tests/deployment-boundaries.test.mjs",
     "tests/fixtures/owner-acceptances-2026-09-08.json",
     "tests/operator-export.test.mjs",
-    "worker/operator-export.ts",
     "wrangler.jsonc",
     "ops/worked-finishing.json",
     "ops/accepted-conclusions.json",

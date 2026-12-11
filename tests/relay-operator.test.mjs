@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {runRelayOperator} from '../lib/relay-operator.ts';
-import {submitRequest,getRequestReceipt,ownerRequestDecision} from '../lib/relay-requests.ts';
+import {submitRequest,getRequestReceipt,ownerRequestDecision,requestInboxCapacity} from '../lib/relay-requests.ts';
 import {relayOperatorResponse,operatorOwnerAction} from '../worker/relay-operator-api.ts';
 import {OPERATOR_LIMITS} from '../lib/relay-operator-policy.ts';
 const source='b'.repeat(40),owner='owner@example.test';
@@ -99,6 +99,29 @@ test('private inbox rate limits, concurrent retries, changed keys, denial/resubm
  await assert.rejects(submitRequest(db,proposal(),'new-ip',source),e=>e.code==='RATE_LIMITED');
  await assert.rejects(submitRequest(db,{...proposal(),action:'publish'},'ip',source));
  await assert.rejects(submitRequest(db,{...proposal(),sources:['http://127.0.0.1/']},'ip',source));
+});
+
+test('only active proposals occupy review slots and closing one restores intake',async t=>{
+ const {db}=await fixture(t);
+ const old=proposal();
+ const first=await submitRequest(db,old,'first',source);
+ const limit=OPERATOR_LIMITS.requestStorage;
+ await db.prepare(`WITH RECURSIVE series(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM series WHERE n<?)
+  INSERT INTO relay_task_requests(id,key_hash,payload_hash,created_at,status,reason,input_json)
+  SELECT 'fixture-'||n,'key-'||n,'hash-'||n,0,CASE WHEN n%2=0 THEN 'DRAFT' ELSE 'HOLD' END,'fixture','{}' FROM series`).bind(limit-1).run();
+ assert.deepEqual(await requestInboxCapacity(db),{active:limit,limit,near_capacity:true});
+ const next=proposal();
+ await assert.rejects(submitRequest(db,next,'next',source),e=>e.status===503&&e.code==='INBOX_FULL');
+ assert.equal((await submitRequest(db,old,'first',source)).id,first.id);
+ await ownerRequestDecision(db,{action:'deny',request_id:first.id,expected_revision:1,decision_key:crypto.randomUUID(),reason:'Completed review'},owner,source);
+ const accepted=await submitRequest(db,next,'next',source);
+ assert.equal(accepted.status,'HOLD');
+ assert.equal((await getRequestReceipt(db,old.request_key)).status,'DENY');
+ assert.equal((await requestInboxCapacity(db)).active,limit);
+ await assert.rejects(ownerRequestDecision(db,{action:'hold',request_id:first.id,expected_revision:2,decision_key:crypto.randomUUID()},owner,source));
+ const screened=await submitRequest(db,{...proposal(),intent:'transaction'},'other',source);
+ assert.equal(screened.status,'DENY');
+ assert.equal((await requestInboxCapacity(db)).active,limit);
 });
 
 test('owner prepares and confirms exact revision/hash; rollback, retry, changed confirmation and protected actions',async t=>{

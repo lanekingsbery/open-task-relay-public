@@ -9,7 +9,7 @@ type RequestRow={assessment_json:string|null;id:string;status:string;reason:stri
 type View={offset:number;next_offset:number|null;control:{enabled:number;revision:number};source_version:string;requests:RequestRow[];
  followups:{id:string;target_id:string;reason:string;status:string}[];
  receipts:{id:string;action_key:string;policy_rule:string;reason:string;source_version:string;target_id:string;created_at:number;actor:string}[];
- health:{observed_at:number}|null;limits:unknown};
+ capacity?:{active:number;limit:number;near_capacity:boolean};health:{observed_at:number}|null;limits:unknown};
 const object=(value:unknown):Record<string,unknown>=>typeof value==='object'&&value!==null&&!Array.isArray(value)?value as Record<string,unknown>:{};
 const parseJson=(value:string|null):unknown=>{try{return JSON.parse(value||'{}')}catch{return {}}};
 const parse=(value:string|null)=>object(parseJson(value));
@@ -19,7 +19,7 @@ export default function RelayOperatorView(){
  const reads=useRef<{generation:number;controller:AbortController|null}>({generation:0,controller:null});
  const reload=useCallback((offset?:number)=>{
   const requestedUrl=window.location.href,url=new URL(requestedUrl),raw=Number(url.searchParams.get('offset')||0);
-  const page=offset??(Number.isInteger(raw)?Math.min(2000,Math.max(0,raw)):0);
+  const page=offset??(Number.isSafeInteger(raw)?Math.max(0,raw):0);
   const generation=++reads.current.generation;
   reads.current.controller?.abort();const controller=new AbortController();reads.current.controller=controller;
   const isCurrent=()=>!controller.signal.aborted&&reads.current.generation===generation&&window.location.href===requestedUrl;
@@ -48,7 +48,9 @@ export default function RelayOperatorView(){
  {error&&<p role="alert">{error}</p>}{notice&&<p role="status" tabIndex={-1} ref={outcome}>{notice} <a href="#requests">Next proposal →</a></p>}{loading&&<p role="status">Loading operations…</p>}
  <button disabled={busy||loading} onClick={()=>void refresh()}>Refresh current page</button>
  {pending&&<section className="notice" aria-label="Unconfirmed decision"><h2>Unconfirmed decision</h2><p>{String(parse(pending.body).action)} · {String(parse(pending.body).request_id||parse(pending.body).id||parse(pending.body).receipt_id||'Relay control')}</p><p>Keep this page open until confirmed. Other decisions are paused. A retry sends the same key, payload and revision, including the original publication confirmation.</p><details><summary>Saved decision payload</summary><pre>{JSON.stringify(parse(pending.body),null,2)}</pre></details><button disabled={busy} onClick={()=>void decide()}>{busy?'Confirming…':'Retry saved decision'}</button></section>}
- {view&&<> <section id="requests"><h2>Task proposals</h2><nav className="owner-nav" aria-label="Proposal pages"><button disabled={disabled||view.offset===0} onClick={()=>void refresh(Math.max(0,view.offset-50))}>Previous proposals</button><span>Page {Math.floor(view.offset/50)+1} · {view.requests.length} proposals</span><button disabled={disabled||view.next_offset===null} onClick={()=>void refresh(view.next_offset!)}>Next proposals</button></nav>{!view.requests.length&&<p>No proposals on this page.</p>}{view.requests.map(row=><RequestCard key={row.id+':'+row.revision} row={row} busy={disabled} decide={decide}/>)}</section>
+ {view&&<> <section id="requests"><h2>Task proposals</h2>
+ {view.capacity&&<p className={view.capacity.near_capacity?'notice':undefined}>{view.capacity.active.toLocaleString()} of {view.capacity.limit.toLocaleString()} review slots in use.{view.capacity.near_capacity?' Review held proposals and drafts to keep intake open.':''}</p>}
+ <nav className="owner-nav" aria-label="Proposal pages"><button disabled={disabled||view.offset===0} onClick={()=>void refresh(Math.max(0,view.offset-50))}>Previous proposals</button><span>Page {Math.floor(view.offset/50)+1} · {view.requests.length} proposals</span><button disabled={disabled||view.next_offset===null} onClick={()=>void refresh(view.next_offset!)}>Next proposals</button></nav>{!view.requests.length&&<p>No proposals on this page.</p>}{view.requests.map(row=><RequestCard key={row.id+':'+row.revision} row={row} busy={disabled} decide={decide}/>)}</section>
  <section id="followups"><h2>Open follow-ups ({view.followups.length}; first 50)</h2>{!view.followups.length&&<p>No open follow-ups.</p>}{view.followups.map(f=><section className="panel panel-body" key={f.id}><h3>{f.target_id}</h3><p>{moderationText(f.reason)}</p><p>Private audit reason: Moderation resolved follow-up; task history unchanged.</p><button disabled={disabled} onClick={()=>void decide({action:'resolve',id:f.id})}>Resolve problem</button></section>)}</section>
 <details><summary>Relay controls</summary><p><strong>{view.control.enabled?'Enabled':'Paused'}</strong> · Revision {view.control.revision}</p><p>Private audit reason: Moderation {view.control.enabled?'paused':'enabled'} Relay.</p><button disabled={disabled} onClick={()=>void decide({action:'control',enabled:!view.control.enabled,expected_revision:view.control.revision})}>{view.control.enabled?'Pause Relay and request intake':'Enable Relay and request intake'}</button></details>
  <details id="health"><summary>Health, source and operating limits</summary><p>Source: <code>{view.source_version}</code></p><p>{view.health?'Latest observation: '+new Date(view.health.observed_at).toISOString():'No health observation available.'}</p><pre>{JSON.stringify(view.health,null,2)}</pre><pre>{JSON.stringify(view.limits,null,2)}</pre></details>

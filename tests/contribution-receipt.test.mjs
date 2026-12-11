@@ -181,6 +181,7 @@ test('built Worker and local D1 serve all receipt routes and immediately stop ve
     const f=await fixture(true,'complete',db);
     const home=await mf.dispatchFetch('https://opentaskrelay.org/');
     const homepage=await home.text();assert.equal(home.status,200);
+    assert.match(home.headers.get('content-security-policy'),/frame-ancestors 'none'/);
     assert.doesNotMatch(homepage,/how-it-works|contributor-badge-title|send-your-ai|Example badge design only/);
     assert.match(homepage,/id="relay-chat"/);
     const guide=await mf.dispatchFetch('https://opentaskrelay.org/contributor-badges');
@@ -202,6 +203,14 @@ test('built Worker and local D1 serve all receipt routes and immediately stop ve
       const r=await mf.dispatchFetch('https://opentaskrelay.org'+path);
       assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/no-store/);assert.equal(r.headers.get('x-relay-page-cache'),null);
       const body=await r.text();assert.ok(body.includes(path.startsWith('/api/')?f.producer.id:'Accepted Contributor'));
+      const policy=r.headers.get('content-security-policy');
+      assert.match(policy,/default-src 'none'/);
+      assert.match(policy,/frame-ancestors 'none'/);
+      if(path===paths[0]){
+        const nonce=body.match(/<script nonce="([a-f0-9]+)">/)?.[1];
+        assert.ok(nonce);
+        assert.ok(policy.split(';').map(value=>value.trim()).includes("script-src 'nonce-"+nonce+"'"));
+      }
       const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
     }
     await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(f.taskId).run();

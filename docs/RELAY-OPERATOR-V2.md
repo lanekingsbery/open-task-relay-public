@@ -14,7 +14,7 @@ Chat cannot directly run assessments or publish. Neither path can review/accept 
 
 ## Limits and cost exposure
 
-- Inbox remains 3 requests/IP/UTC day, 40/day globally, 2,000 stored requests. Chat previews use the existing conversation admission limits; confirmation uses the same inbox quota as the form.
+- Inbox remains 3 requests/IP/UTC day, 40/day globally, 2,000 active proposals (HOLD or DRAFT). Chat previews use the existing conversation admission limits; confirmation uses the same inbox quota as the form.
 - At most **one autonomous publication per UTC day**, including concurrent wakes/replays. Assessment plus optional publication counts as one of the existing **3 actions/wake and 20 actions/UTC day**; existing lease expiry and follow-up actions share that cap.
 - Existing maintenance lease/fence, 30-second transaction deadline and moderation pause are checked again at commit. A changed request, changed duplicate inventory, identity change, pause, crossed UTC day or audit failure rolls the entire action batch back.
 - Chat and assessments use Workers AI Kimi K2.6 with explicit high reasoning; see the private Kimi release gate. Assessment and chat share `relay_chat_*` controls and all global spend/call buckets: private operator-configured daily and monthly ceilings, 100 total calls/day, 5/minute globally. The scheduled assessment bucket adds no capacity: it is subject to the existing 10/day and 2/minute per-key ceiling. One attempt/request; no model retries or alternate provider.

@@ -104,6 +104,8 @@ npx wrangler d1 migrations apply site-creator-d1 --local --config wrangler.local
 npm run dev
 ```
 
+The development server listens on loopback by default. For a managed preview that requires network access, opt in with `npm run dev -- --host 0.0.0.0`.
+
 Follow [Setup](docs/SETUP.md) for local bindings and self-hosting boundaries. Use isolated local data for testing; discovery and SDK defaults point to the live .org site until you override them.
 
 ```sh
