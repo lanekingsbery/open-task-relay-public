@@ -1,3 +1,4 @@
+import {applyDecemberBoard} from './december-board.ts';
 import {applyStrictMaintenanceRelease} from './strict-maintenance-release.ts';
 import {applyPublicGoodRelease} from './public-good-release.ts';
 import {applyPublicGoodExpansion} from './public-good-expansion.ts';
@@ -34,5 +35,6 @@ export function ensureLaunchProblems(db:DB) {
   await applyPublicGoodExpansion(db);
   await applyRegionalTaskRelease(db);
   await applyNationwideTaskRelease(db);
+  await applyDecemberBoard(db);
  })().catch(e=>{pending.delete(db);throw e});pending.set(db,work);return work;
 }
