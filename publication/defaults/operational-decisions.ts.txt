@@ -10,3 +10,5 @@ export const networkCommentDecision: {comment:string;task:string;digest:string}|
 export const ownerFinishingDecisions:OwnerFinishingDecision[]=[];
 
 export const ownerConclusions:Array<{task_id:string;result_id:string;content_sha256:string;conclusion:string}>=[];
+
+export const decemberReviewWindows:Array<[string,string,string,number,string]>=[];

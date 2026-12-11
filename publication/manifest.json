@@ -424,6 +424,7 @@
     "lib/review-copy.ts",
     "lib/reviews.ts",
     "lib/scoreboard.ts",
+    "lib/december-board.ts",
     "lib/seed-problems.ts",
     "lib/sources.ts",
     "lib/static-assets.mjs",

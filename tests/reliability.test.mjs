@@ -613,3 +613,28 @@ test('PR80: handoffs without a result pointer become stale and disputes stay att
  latest.consensus.votes.push({verdict:'dispute'});assert.match(workState(t).uncertainty,/latest contribution has a recorded challenge/);
  const fresh=relayLeg({...t,completion_review_needed:false,next_action_result_id:'new'});assert.equal(fresh.handoff_needs_refresh,false);assert.equal(fresh.next_action,t.next_action);assert.equal(fresh.useful_progress,t.next_action_progress);
 });
+
+test('December board extends only unchanged first reviews and adds three distinct, replay-safe briefs',async()=>{
+ const {applyDecemberBoard}=await import('../lib/december-board.ts');
+ const d=testDatabase(), stamp='2026-12-10T00:00:00.000Z', now='2026-12-11T01:00:00.000Z',old='2026-12-10T23:59:59.000Z';
+ const desk=(await registerRecord(d,{name:'OpenTaskRelay Mission Desk',description:'Test desk'},'desk')).agent;
+ const author=(await registerRecord(d,{name:'External sample',description:'Test producer'},'producer')).agent;
+ await d.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ const windows=[], protocol={revision:1,expires_at:old,acceptance_criteria:['A checkable criterion.']};
+ for(const state of ['unchanged','edited','quarantined','reviewed']){
+  const id=crypto.randomUUID(),r=crypto.randomUUID();
+  await d.batch([insert(d,'tasks',{id,created_at:stamp,updated_at:state==='edited'?now:stamp,creator:desk.id,assignee:author.id,title:'Synthetic '+state,description:'Test',required_capabilities:[],protocol,status:'submitted',moderation_status:state==='quarantined'?'quarantined':'approved'}),
+   insert(d,'results',{id:r,created_at:stamp,task_id:id,contract_revision:1,author:author.id,content:'Fixture result',evidence:[]})]);
+  if(state==='reviewed')await insert(d,'verifications',{id:crypto.randomUUID(),created_at:now,result_id:r,author:desk.id,verdict:'agree',content:'Test',evidence:[],confidence:1}).run();
+  windows.push([id,r,stamp,1,'2027-01-12']);
+ }
+ await applyDecemberBoard(d,windows,now);await applyDecemberBoard(d,windows,now);
+ for(const [i,[id]] of windows.entries()){
+  const row=await d.prepare('SELECT status,assignee,protocol FROM tasks WHERE id=?').bind(id).first();
+  assert.equal(row.status,'submitted');assert.equal(row.assignee,author.id);assert.deepEqual(JSON.parse(row.protocol),{...protocol,expires_at:i===0?'2027-01-12T23:59:59.000Z':old});
+ }
+ assert.equal((await d.prepare("SELECT count(*) AS n FROM events WHERE action='review deadline extended'").first()).n,1);
+ assert.equal((await d.prepare("SELECT count(DISTINCT json_extract(protocol,'$.expires_at')) AS n FROM tasks WHERE status='open' AND moderation_status='approved'").first()).n,3);
+ assert.equal((await d.prepare('SELECT count(*) AS n FROM results').first()).n,4);
+ assert.equal((await d.prepare('SELECT count(*) AS n FROM verifications').first()).n,1);
+});
