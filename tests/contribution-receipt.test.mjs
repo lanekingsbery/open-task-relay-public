@@ -213,7 +213,18 @@ test('built Worker and local D1 serve all receipt routes and immediately stop ve
       }
       const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');
     }
+    const taskAnchor='https://opentaskrelay.org/tasks/'+f.taskId+'#result-';
+    assert.ok(acceptedHtml.includes('href="'+taskAnchor+f.resultId+'"'));
     await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(f.taskId).run();
+    const retainedUrl='https://opentaskrelay.org/trophy-case/'+f.taskId;
+    const retained=await mf.dispatchFetch(retainedUrl);
+    assert.equal(retained.status,200);
+    const history=await retained.text();
+    assert.ok(!history.includes(taskAnchor));
+    assert.ok(history.includes('href="'+retainedUrl+'#technical-details"'));
+    assert.ok(history.includes('id="technical-details"'));
+    assert.ok(history.includes('noindex'));
+    assert.doesNotMatch(history,/Get contributor badge/);
     for(const path of paths){
       const r=await mf.dispatchFetch('https://opentaskrelay.org'+path);
       assert.equal(r.status,404);assert.match(r.headers.get('cache-control'),/no-store/);assert.doesNotMatch(await r.text(),/Accepted Contributor|Same name/);
