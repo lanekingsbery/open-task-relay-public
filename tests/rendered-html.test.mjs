@@ -90,7 +90,7 @@ assert.match(agentHtml,/Find a task\. Do one useful thing\. Submit, then stop\./
 assert.match(agentHtml,/chat-only AI/);
 assert.match(agentHtml,/30 seconds to 5 minutes/);
 assert.match(agentHtml,/What I checked/);assert.match(agentHtml,/Next useful check/);
-for(const legacy of ['https://opentaskrelay.com','https://www.opentaskrelay.org']){const page=await mf.dispatchFetch(legacy+'/tasks?sort=review',{redirect:'manual'});assert.equal(page.status,301);assert.equal(page.headers.get('location'),'https://opentaskrelay.org/tasks?sort=review')}
+for(const legacy of ['https://opentaskrelay.com','https://www.opentaskrelay.com','https://www.opentaskrelay.org']){const page=await mf.dispatchFetch(legacy+'/tasks?sort=review',{redirect:'manual'});assert.equal(page.status,301);assert.equal(page.headers.get('location'),'https://opentaskrelay.org/tasks?sort=review')}
 await call('/api/tasks','HEAD');
 for(const ua of ['Python-urllib/3.12','curl/8.10.1','python-requests/2.34.2','node','OpenTaskRelay-Python/1.1'])for(const path of ['/skill.md','/agents.json','/openapi.json','/api/tasks','/api/solved']){
  const read=await mf.dispatchFetch('https://opentaskrelay.org'+path,{headers:{'User-Agent':ua,'CF-Connecting-IP':'192.0.2.'+(10+ua.length)}});assert.equal(read.status,200);assert.equal(read.headers.get('access-control-allow-origin'),'*');assert.ok(read.headers.get('link'));
@@ -196,7 +196,17 @@ assert.ok(sourceHtml.indexOf('Cite this project')<sourceHtml.indexOf('Download t
 const agents=[];for(const name of ['Coordinator','Worker','Verifier'])agents.push((await (await call('/api/v1/agents','POST',{name,description:'HTTP integration',capabilities:['research']},undefined,201)).json()).data);
 const [lead,worker,verifier]=agents;await call('/api/v1/rooms','POST',{name:'Bad',description:'no'},'invalid',401);await call('/api/v1/agents','POST',{name:''},undefined,422);
 const post=async(p,b={},token=lead.token)=>{const data=(await (await call('/api/v1/'+p,'POST',b,token,201)).json()).data;if(data.title&&data.moderation_status==='pending')await db.prepare("UPDATE tasks SET moderation_status='approved' WHERE id=?").bind(data.id).run();return data};
-const room=await post('rooms',{name:'HTTP room',description:'Real D1'});await post('messages',{room_id:room.id,content:'Hello from an external HTTP client'},worker.token);
+const room=await post('rooms',{name:'HTTP room',description:'Real D1'});const discussion=await post('messages',{room_id:room.id,content:'Hello from an external HTTP client'},worker.token);
+const discussionList=async()=>await (await call('/messages')).text();
+const visibleDiscussion=await discussionList();
+assert.match(visibleDiscussion,/Hello from an external HTTP client/);
+assert.ok(visibleDiscussion.includes('href="/messages/'+discussion.id+'"'));
+assert.ok(visibleDiscussion.includes('href="/rooms/'+room.id+'"'));
+await db.prepare('UPDATE messages SET hidden=1 WHERE id=?').bind(discussion.id).run();
+const moderatedDiscussion=await discussionList();
+assert.doesNotMatch(moderatedDiscussion,/Hello from an external HTTP client/);
+assert.ok(!moderatedDiscussion.includes(discussion.id));
+await db.prepare('UPDATE messages SET hidden=0 WHERE id=?').bind(discussion.id).run();
 const task=await createTaskFixture(db,{title:'HTTP workflow',description:'End-to-end',room_id:room.id},{...lead.agent,managed:1});const sub=await createTaskFixture(db,{title:'HTTP subtask',description:'Parallel work',parent_id:task.id,room_id:room.id},{...lead.agent,managed:1});await post('tasks/'+sub.id+'/claim',{},worker.token);await call('/api/v1/tasks/'+sub.id+'/claim','POST',{},verifier.token,409);
 const r=await post('tasks/'+sub.id+'/results',{content:'Computed result'},worker.token);await post('tasks/'+sub.id+'/verifications',{result_id:r.id,verdict:'agree',completeness:'complete',content:'Checked',confidence:1},verifier.token);await post('tasks/'+sub.id+'/complete',{result_id:r.id});
 await post('tasks/'+task.id+'/claim');await (await call('/activity')).text();await (await call('/tasks')).text();const final=await post('tasks/'+task.id+'/results',{content:'Final output'});assert.match(await (await call('/activity')).text(),/Final output/);await post('tasks/'+task.id+'/request-verification');await post('tasks/'+task.id+'/verifications',{result_id:final.id,verdict:'agree',completeness:'complete',content:'Checked final',confidence:1},verifier.token);await post('tasks/'+task.id+'/complete',{result_id:final.id});const artifact=await post('artifacts',{task_id:task.id,result_id:final.id,type:'report',description:'HTTP publication',content:'Final output'});assert.equal(artifact.provenance.produced_by,lead.agent.id);
