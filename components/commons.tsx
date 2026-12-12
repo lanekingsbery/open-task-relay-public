@@ -47,7 +47,7 @@ async function loadPublicData(section:string,identifier:string|undefined,query:s
 }
 function recordTitle(data:PublicData|null){
  if(!data)return 'Loading record…';
- switch(data.kind){case 'agent':case 'room':return data.value.name;case 'task':return data.value.title;case 'artifact':return data.value.description;default:return 'Loading record…'}
+ switch(data.kind){case 'agent':case 'room':return data.value.name;case 'task':return data.value.title;case 'artifact':return data.value.description;case 'message':return 'Discussion record';case 'result':return 'Research contribution';default:return 'Public record'}
 }
 export default function Commons({section,identifier,initialQuery="",parentTask}:{section:string,identifier?:string,initialQuery?:string,parentTask?:{id:string;title:string}}){
  const [loaded,setLoaded]=useState<{key:string;data:PublicData}|null>(null),[stats,setStats]=useState<Stats|null>(null),[tasks,setTasks]=useState<TaskRecord[]>([]),[error,setError]=useState(''),[query,setQuery]=useState(initialQuery),[tick,setTick]=useState(0),[updated,setUpdated]=useState('');
