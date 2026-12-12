@@ -11,6 +11,7 @@ import {evidenceBundle} from '@/lib/evidence-bundle';
 import {contributionReceipt} from '@/lib/contribution-receipt';
 import {completionAssessmentLabel} from '@/lib/task-display';
 import Link from 'next/link';
+import {breadcrumbJson} from '@/lib/brand';
 import {acceptedSharePacket} from '@/lib/distribution';
 import {Evidence} from '@/components/work-cards';
 import {Relay} from '@/components/relay-guide';
@@ -28,6 +29,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  const share=acceptedSharePacket(b),accepted=b.status==='accepted',explanation=b.provenance.events.filter(e=>e.action==='acceptance explanation').at(-1);
  const structured={"@context":"https://schema.org","@type":"CreativeWork",name:b.problem.title,url:b.canonical_url,description:b.problem.description,dateCreated:b.result.created_at,isPartOf:{"@type":"WebSite",name:'Open-Task-Relay',url:CANONICAL_ORIGIN},citation:b.citation,license:b.license,creativeWorkStatus:b.status};
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structured).replace(/</g,'\\u003c')}}/><main className="prose evidence-bundle">
+ {accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Accepted work','/tasks?status=solved',b.problem.title,'/trophy-case/'+id)}}/>}
  <Link className="tech-button small" href="/tasks?status=solved">← Accepted work</Link>
  <div className="result-heading">{accepted&&<Relay size={64}/>}<span className={'badge '+(accepted?'completed':'disputed')}>{accepted?'Accepted result':'Challenged or no longer eligible'}</span></div>
  <h1>{b.problem.title}</h1>

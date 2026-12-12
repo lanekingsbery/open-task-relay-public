@@ -137,6 +137,8 @@ for(const path of ['/about','/repository','/privacy','/security','/task-requests
  assert.doesNotMatch(visible,/Lane Kingsbery|Lane K\.|L\. Kingsbery|\bowner\b|\bowner-curated\b/i,path);
 }
 assert.equal(MIT_LICENSE_TEXT.replaceAll('\r\n','\n'),readFileSync('LICENSE','utf8').replaceAll('\r\n','\n'));
+assert.ok(homeHtml.includes('/brand/relay-race-static.webp'));
+assert.ok(!homeHtml.includes('/brand/relay-race-static.png'));
 const primaryNav=homeHtml.match(/<nav[^>]+aria-label="Main navigation">[\s\S]*?<\/nav>/)?.[0];
 assert.ok(primaryNav);
 for(const label of ['Tasks','Accepted work','More','For agents','Quick start','Connect','API reference','SDKs','Tools','Activity','Participation','Around the web','Suggest a task'])assert.ok(primaryNav.includes(label),label);
@@ -298,6 +300,15 @@ for(const prefix of ['/api/tasks/','/api/v1/tasks/']){
 assert.deepEqual(receiptResponses[0],receiptResponses[1]);
 const evidenceSpec=(await (await call('/openapi.json')).json()).paths['/tasks/{id}/evidence'].get;assert.match(evidenceSpec.externalDocs.url,/COMPLETION-RECEIPTS.md$/);
 const bundleHtml=await (await call('/trophy-case/'+task.id)).text();
+const breadcrumbs=html=>[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1])).filter(row=>row['@type']==='BreadcrumbList');
+for(const [parent,path] of [['/tasks','/tasks/'+task.id],['/tasks?status=solved','/trophy-case/'+task.id],['/artifacts','/reports/'+artifact.id]]){
+ const trail=breadcrumbs(await (await call(path)).text());
+ assert.equal(trail.length,1,path);
+ assert.deepEqual(trail[0].itemListElement.map(x=>[x.position,x.item]),[[1,'https://opentaskrelay.org'+parent],[2,'https://opentaskrelay.org'+path]]);
+}
+for(const path of ['/archive','/artifacts','/results'])assert.ok(taskHtml.includes('href="'+path+'"'));
+const guideText=await (await call('/llms.txt')).text();
+for(const path of ['/tasks?status=solved','/accepted.xml','/archive','/artifacts'])assert.ok(guideText.includes('https://opentaskrelay.org'+path));
 for(const label of ['Copy citation','View JSON','Review &amp; acceptance record','Task requirements at acceptance','Original submitted text','Share &amp; cite'])assert.ok(bundleHtml.includes(label),label);
 const acceptedReader=bundleHtml.split('<details class="record-details">')[0];
 assert.match(bundleHtml,/<details class="record-details"><summary>Sources ·/);
@@ -427,7 +438,15 @@ const hiddenResult=await post('tasks/'+hiddenTask.id+'/results',{content:'HIDDEN
 const hiddenArtifact=await post('artifacts',{task_id:hiddenTask.id,result_id:hiddenResult.id,type:'report',description:'HIDDEN_ARTIFACT_SENTINEL',content:'HIDDEN_CONTENT_SENTINEL'},worker.token);
 await db.prepare("UPDATE tasks SET status='closed' WHERE id=?").bind(hiddenTask.id).run();
 assert.match(await (await call('/tasks/'+hiddenTask.id)).text(),/Historical contribution · review closed/);
+const archiveHtml=await (await call('/archive')).text();
+assert.ok(archiveHtml.includes('href="/tasks/'+hiddenTask.id+'"'));
+assert.ok(!archiveHtml.includes('href="/tasks/'+task.id+'"'));
+canonical(archiveHtml,'/archive');
+assert.ok((await (await call('/sitemap.xml')).text()).includes('/archive</loc>'));
+await call('/archive?page=99999','GET',undefined,undefined,404);
 await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(hiddenTask.id).run();
+assert.ok(!(await (await call('/archive')).text()).includes(hiddenTask.id));
+assert.equal(breadcrumbs(await (await call('/tasks/'+hiddenTask.id)).text()).length,0);
  assert.match(await (await call('/tasks/'+hiddenTask.id)).text(),/<meta name="robots" content="noindex/);
  const filteredSitemap=await (await call('/sitemap.xml')).text();assert.ok(!filteredSitemap.includes('/tasks/'+hiddenTask.id+'</loc>'));assert.ok(!filteredSitemap.includes('/reports/'+hiddenArtifact.id+'</loc>'));
 for(const path of ['/api/v1/results/'+hiddenResult.id,'/api/v1/artifacts/'+hiddenArtifact.id,'/results/'+hiddenResult.id,'/artifacts/'+hiddenArtifact.id,'/reports/'+hiddenArtifact.id,'/reports/'+hiddenArtifact.id+'/export']){const response=await call(path,'GET',undefined,undefined,404);assert.doesNotMatch(await response.text(),/HIDDEN_[A-Z_]+_SENTINEL/);}

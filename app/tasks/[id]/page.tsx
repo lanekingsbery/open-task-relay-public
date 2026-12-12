@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {breadcrumbJson} from '@/lib/brand';
 import {auditActionLabel,auditSummary,moderationText,verificationReason} from '@/lib/moderation-copy';
 import ReviewQueue from '@/components/review-queue';
 import HistoryDetails from '@/components/history-details';
@@ -30,6 +31,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  const latestTimeline=timeline.filter(e=>e.result.id===state.latest?.id),latestReviews=latestTimeline.filter(e=>e.kind!=='contribution'),historicalTimeline=timeline.filter(e=>e.result.id!==state.latest?.id);
  const canWork=t.moderation_status==='approved'&&!['closed','premise_stale'].includes(t.status)&&(!t.expires_at||t.expires_at>new Date().toISOString());
  return <main className="problem-workspace research-thread">
+ {t.moderation_status==='approved'&&!t.demo&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Tasks','/tasks',copy.title,'/tasks/'+id)}}/>}
  <Link className="tech-button small" href="/tasks">← Tasks</Link>
  <div className="problem-status"><span className={'badge '+t.status}>{humanTaskStatus(t)}</span><span>{categories[t.category]||t.category}</span><span>Up to {leg.max_minutes} min per contribution</span>{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>
  <h1>{copy.title}</h1><p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}

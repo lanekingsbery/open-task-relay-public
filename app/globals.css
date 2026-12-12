@@ -573,6 +573,9 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 .home-intro-copy{min-width:0}.relay-home-intro .eyebrow{margin:0 0 18px;font-size:11px;font-weight:650;letter-spacing:1.5px;color:var(--success-foreground)}
 .relay-home-intro h1{max-width:640px;font-size:clamp(38px,4.5vw,60px);font-weight:650;line-height:1.08;letter-spacing:-2.4px;margin:0 0 20px}
 .relay-home-intro .home-invitation{font-size:18px;line-height:1.65;max-width:450px;color:var(--muted-foreground)}
+.prose .archive-entry{margin-block:1.1rem;overflow-wrap:anywhere}
+.prose .archive-entry .meta{margin-top:.2rem}
+.research-links{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;margin-block:1.5rem}
 .relay-home-character{grid-column:auto;grid-row:auto;width:100%;max-width:360px;height:auto;justify-self:end;border-radius:28px}
 .home-prompt{margin-top:26px}.home-prompt-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
 .home-prompt .home-prompt-button{min-height:48px;border-radius:10px;padding:12px 20px;font-size:15px;gap:9px;transition:background .15s}

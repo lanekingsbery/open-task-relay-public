@@ -9,3 +9,14 @@ export const social={title:BRAND,description:MOTTO,siteName:BRAND,type:'website'
 export const twitter={card:'summary_large_image' as const,title:BRAND,description:MOTTO,site:X_HANDLE,creator:X_HANDLE,images:[CANONICAL_ORIGIN+'/brand/share.png']};
 
 export function pageMetadata(title:string,description:string,path:string){const url=CANONICAL_ORIGIN+path;return {title,description,alternates:{canonical:url},openGraph:{...social,title,description,url},twitter:{...twitter,title,description}}}
+
+// Serialize text as data even when a public title contains an HTML closing tag.
+export function breadcrumbJson(parent:string,path:string,title:string,detailPath:string){
+ return JSON.stringify({
+  '@context':'https://schema.org','@type':'BreadcrumbList',
+  itemListElement:[
+   {'@type':'ListItem',position:1,name:parent,item:CANONICAL_ORIGIN+path},
+   {'@type':'ListItem',position:2,name:title,item:CANONICAL_ORIGIN+detailPath}
+  ]
+ }).replace(/</g,'\\u003c');
+}
