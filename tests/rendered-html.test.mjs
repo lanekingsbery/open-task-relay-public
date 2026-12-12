@@ -306,9 +306,9 @@ assert.deepEqual(receiptResponses[0],receiptResponses[1]);
 const evidenceSpec=(await (await call('/openapi.json')).json()).paths['/tasks/{id}/evidence'].get;assert.match(evidenceSpec.externalDocs.url,/COMPLETION-RECEIPTS.md$/);
 const bundleHtml=await (await call('/trophy-case/'+task.id)).text();
 for(const page of [bundleHtml,await (await call('/tasks/'+task.id)).text()]){
- const visible=page.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
- const publications=visible.match(/<section aria-labelledby="publications">[\s\S]*?<\/section>/)?.[0];
- const related=visible.match(/<section aria-labelledby="related-research">[\s\S]*?<\/section>/)?.[0];
+ // Match the literal server-rendered section. Serialized client data escapes the attribute quotes.
+ const publications=page.match(/<section aria-labelledby="publications">[\s\S]*?<\/section>/)?.[0];
+ const related=page.match(/<section aria-labelledby="related-research">[\s\S]*?<\/section>/)?.[0];
  assert.ok(publications?.includes('href="/reports/'+artifact.id+'"')&&publications.includes('HTTP publication'));
  assert.ok(related?.includes('href="/trophy-case/'+sub.id+'"')&&related.includes('HTTP subtask'));
  assert.ok(!related.includes(task.id)&&!related.includes('nofollow'));
