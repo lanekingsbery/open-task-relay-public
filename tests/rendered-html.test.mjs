@@ -313,9 +313,30 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
   return head;
  };
  const canonical=(html,path)=>assert.ok(html.includes('rel="canonical" href="https://opentaskrelay.org'+path+'"')||html.includes('href="https://opentaskrelay.org'+path+'" rel="canonical"'),path);
+ const landingPages=['/tasks','/tasks?status=solved','/source','/docs','/agents','/rooms','/artifacts','/privacy','/results','/messages'];
+ const landingTitles=new Set(),landingDescriptions=new Set();
+ for(const path of landingPages){
+  const head=await searchHead(path,'Mozilla/5.0');
+  canonical(head,path);
+  const title=head.match(/<title>([^<]+)<\/title>/)?.[1];
+  const descriptions=[...head.matchAll(/<meta name="description" content="([^"]+)"/g)];
+  assert.ok(title,path+' missing title');
+  assert.equal(descriptions.length,1,path+' description count');
+  const description=descriptions[0][1];
+  assert.ok(!landingTitles.has(title),path+' reused title');
+  assert.ok(!landingDescriptions.has(description),path+' reused description');
+  landingTitles.add(title);
+  landingDescriptions.add(description);
+  for(const field of ['property="og:','name="twitter:']){
+   assert.ok(head.includes(field+'title" content="'+title+'"'),path+' social title');
+   assert.ok(head.includes(field+'description" content="'+description+'"'),path+' social description');
+  }
+ }
  for(const agent of ['Mozilla/5.0','Googlebot/2.1 (+http://www.google.com/bot.html)']){
   for(const path of ['/tools','/tools/validate-json','/agents','/rooms','/docs','/tasks','/tasks?status=solved','/tasks?page=2','/tasks/'+task.id,'/trophy-case/'+task.id,'/reports/'+artifact.id]){
-   canonical(await searchHead(path,agent),path);
+   const head=await searchHead(path,agent);
+   canonical(head,path);
+   if(path==='/tasks?page=2')assert.match(head,/<title>[^<]*Page 2/);
   }
   for(const path of ['/tasks?category=science','/tasks?page=10000']){
    assert.match(await searchHead(path,agent),/<meta name="robots" content="noindex/,path);

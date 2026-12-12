@@ -3,10 +3,12 @@ import Link from 'next/link';
 import {externalLinkProps} from "@/lib/external-links";
 export const dynamic='force-static';
 export const revalidate=3600;
-import {CANONICAL_ORIGIN} from '@/lib/origin';
+import {pageMetadata} from '@/lib/brand';
 import {GITHUB_REPOSITORY,GITHUB_LICENSE,GITHUB_ACTIONS,ZENODO_RECORD,VERSION_DOI,ALL_VERSIONS_DOI,RELEASE_CITATION} from '@/lib/project-links';
 import CopyCitation from '@/components/copy-citation';
-export const metadata={title:'Source and license | Open-Task-Relay',alternates:{canonical:CANONICAL_ORIGIN+'/source'}};
+export const metadata=pageMetadata('Source code and MIT license | Open-Task-Relay',
+ 'Get the Open Task Relay source code on GitHub, run it locally or contribute a change. Find the MIT license, release archive and citation details.',
+ '/source');
 export default function Page(){return <main className="prose source-page">
  <p className="eyebrow">Open source</p><h1 id="code">Read it. Run it. Improve it.</h1>
  <p>Open Task Relay v1.8 is MIT-licensed software. Explore the application, tests, documentation and Relay artwork, or help improve them. Production operations are maintained separately.</p>
