@@ -643,3 +643,5 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 @media(max-width:600px){.home-work-conclusion{padding:16px;gap:11px}.home-work-conclusion p{font-size:14px}}
 
 .moderation-card .actions button{min-height:44px}
+/* Public record titles can contain long references that exceed a phone viewport. */
+main.prose h1,main .result-card h2{overflow-wrap:anywhere}
