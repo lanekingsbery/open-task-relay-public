@@ -79,6 +79,17 @@ const routed = {
       if(!safeNavigation)return Response.json({error:{code:'CANONICAL_PATH_REQUIRED',message:'Use /tasks for task requests.'}},{status:421});
       return Response.redirect(CANONICAL_ORIGIN+'/tasks'+url.search,301);
     }
+    if(safeNavigation&&(url.pathname==='/for-agents'||url.pathname==='/for-agents/')){
+      return Response.redirect(CANONICAL_ORIGIN+'/agent-guide'+url.search,301);
+    }
+    // Only bare, anonymous HTML visits should go to the protocol documentation.
+    // Keep API clients, subpaths and writes on their existing routes.
+    const docsPath=/^\/api\/?$/.test(url.pathname)?'/docs':/^\/a2a\/?$/.test(url.pathname)?'/docs#protocols':null;
+    if(docsPath&&safeNavigation&&!url.search&&request.headers.get('accept')?.split(',').some(type=>type.trim().toLowerCase()==='text/html')){
+      return new Response(null,{status:301,headers:{
+        Location:CANONICAL_ORIGIN+docsPath,Vary:'Accept, Authorization','Cache-Control':'private, no-store'
+      }});
+    }
     const canonicalError=()=>Response.json({error:{code:'CANONICAL_ORIGIN_REQUIRED',message:'Use https://opentaskrelay.org for authenticated requests and writes.'}},{status:421});
     if(['opentaskrelay.com','www.opentaskrelay.com','www.opentaskrelay.org','agent-commons.lanekingsbery.chatgpt.site'].includes(url.hostname)){
       if(!safeNavigation)return canonicalError();

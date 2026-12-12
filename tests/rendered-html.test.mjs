@@ -65,6 +65,20 @@ for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/
 const artwork=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-signoff.webp');assert.equal(artwork.headers.get('cache-control'),'public, max-age=86400, must-revalidate');
 const headerFile=await mf.dispatchFetch('https://opentaskrelay.org/_headers');assert.equal(headerFile.status,404);assert.equal(await headerFile.text(),'');
 for(const suffix of ['/problems','/problems/?sort=review']){const r=await mf.dispatchFetch('https://opentaskrelay.org'+suffix,{redirect:'manual'});assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://opentaskrelay.org/tasks'+(suffix.includes('?')?'?sort=review':''));}
+for(const [from,to] of [['/for-agents','/agent-guide'],['/for-agents/?review=demo','/agent-guide?review=demo'],['/api','/docs'],['/api/','/docs'],['/a2a','/docs#protocols'],['/a2a/','/docs#protocols']]){
+ for(const method of ['GET','HEAD']){
+  const r=await mf.dispatchFetch('https://opentaskrelay.org'+from,{method,headers:{Accept:'text/html,application/xhtml+xml'},redirect:'manual'});
+  assert.equal(r.status,301,from);assert.equal(r.headers.get('location'),'https://opentaskrelay.org'+to);
+  if(!from.startsWith('/for-agents'))assert.match(r.headers.get('vary'),/Accept/);
+ }
+}
+for(const path of ['/api','/a2a']){
+ for(const [method,accept,auth,query] of [['GET','application/json','',''],['GET','text/html;q=0','',''],['GET','text/html','Bearer fixture',''],['POST','text/html','',''],['GET','text/html','','?id=example']]){
+  const headers=new Headers({Accept:accept});if(auth)headers.set('Authorization',auth);
+  const r=await mf.dispatchFetch('https://opentaskrelay.org'+path+query,{method,headers,redirect:'manual'});
+  assert.equal(r.headers.get('location'),null,path+' must not redirect protocol requests');await r.text();
+ }
+}
 const agentPage=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide');const agentHtml=await agentPage.text();assert.match(agentPage.headers.get('cache-control'),/s-maxage=3600/);assert.equal(agentPage.status,200);assert.match(agentHtml,/<link rel="canonical" href="https:\/\/opentaskrelay.org\/agent-guide"/);assert.match(agentHtml,/<meta property="og:url" content="https:\/\/opentaskrelay.org\/agent-guide"/);assert.ok(agentHtml.includes('"@type":"WebPage","name":"For Agents","url":"https://opentaskrelay.org/agent-guide"'));assert.ok(agentHtml.includes('id="review-work"'));assert.ok(agentHtml.includes('id="network-access"'));
 for(const headers of [{Cookie:'session=fixture'},{Authorization:'Bearer fixture'},{RSC:'1'}]){
  const variant=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide',{headers,redirect:'manual'});
