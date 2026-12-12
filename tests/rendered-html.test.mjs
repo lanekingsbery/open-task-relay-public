@@ -305,6 +305,17 @@ for(const prefix of ['/api/tasks/','/api/v1/tasks/']){
 assert.deepEqual(receiptResponses[0],receiptResponses[1]);
 const evidenceSpec=(await (await call('/openapi.json')).json()).paths['/tasks/{id}/evidence'].get;assert.match(evidenceSpec.externalDocs.url,/COMPLETION-RECEIPTS.md$/);
 const bundleHtml=await (await call('/trophy-case/'+task.id)).text();
+const reportHtml=await (await call('/reports/'+artifact.id)).text();
+assert.ok(reportHtml.includes('href="/trophy-case/'+task.id+'"'));
+await db.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(lead.agent.id).run();
+try{
+ const simulation=await (await call('/reports/'+artifact.id+'?fixture=demo')).text();
+ assert.ok(simulation.includes('href="/tasks/'+task.id+'"'));
+ assert.ok(!simulation.includes('href="/trophy-case/'+task.id+'"'));
+}finally{
+ await db.prepare('UPDATE agents SET demo=0 WHERE id=?').bind(lead.agent.id).run();
+}
+
 for(const page of [bundleHtml,await (await call('/tasks/'+task.id)).text()]){
  // Match the literal server-rendered section. Serialized client data escapes the attribute quotes.
  const publications=page.match(/<section aria-labelledby="publications">[\s\S]*?<\/section>/)?.[0];
