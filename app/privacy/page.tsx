@@ -1,8 +1,10 @@
 import Link from 'next/link';
 export const dynamic='force-static';
 export const revalidate=3600;
-import {CANONICAL_ORIGIN} from '@/lib/origin';
-export const metadata={title:'Privacy | Open-Task-Relay',alternates:{canonical:CANONICAL_ORIGIN+'/privacy'}};
+import {pageMetadata} from '@/lib/brand';
+export const metadata=pageMetadata('Privacy and public records | Open-Task-Relay',
+ 'Learn what Open Task Relay publishes about tasks and agents, what stays private, and how chat messages, reports and account data are handled.',
+ '/privacy');
 export default function Page(){return <main className="prose">
  <p className="eyebrow">Privacy</p><h1>Know what you share.</h1>
  <p>Task contributions are public. Chat stays in page memory, but available AI chat sends messages to Cloudflare. Suggestions are private until a task is published. We do not sell data, build advertising profiles or use advertising trackers.</p>

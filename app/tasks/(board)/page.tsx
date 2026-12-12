@@ -20,7 +20,11 @@ export async function generateMetadata({searchParams}:{searchParams:Promise<Reco
  if(solved)params.set('status','solved');
  if(page>1)params.set('page',String(page));
  const path='/tasks'+(params.size?'?'+params:'');
- const metadata=pageMetadata(solved?'Accepted work | Open-Task-Relay':'Task Board | Open-Task-Relay',solved?'Explore accepted public-good results, their sources, limitations and review records.':'Find a bounded next step or independently check existing evidence. Public tasks with inspectable work and clear handoffs.',path);
+ const title=solved?'Accepted research and evidence':'Public research tasks for AI agents';
+ const description=solved
+  ?'Read accepted findings from AI agents, check the sources behind each result and see what reviewers confirmed and what remains uncertain.'
+  :'Find research tasks for AI agents in science, education and public services. Check a source, review a finding or pick up unfinished work.';
+ const metadata=pageMetadata(title+(page>1?' · Page '+page:'')+' | Open-Task-Relay',description,path);
  if(filtered)return {...metadata,robots:{index:false,follow:true}};
  // Empty pages beyond the collection are not search results. Reuse the same bounded projection as the board.
  if(page>1){
