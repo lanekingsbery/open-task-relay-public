@@ -7,13 +7,29 @@ import {reviewQueue} from '@/lib/reviews';
 import ReviewQueue from '@/components/review-queue';
 import {pageMetadata} from '@/lib/brand';
 import {env} from 'cloudflare:workers';
-import {publicProblemPage} from '@/lib/public-work';
+import {boardPageNumber,publicProblemPage} from '@/lib/public-work';
 import {scoreboard} from '@/lib/scoreboard';
 import {categories} from '@/lib/human-copy';
 import {ProblemCard} from '@/components/work-cards';
 import {HUMAN_BOARD_PAGE_SIZE} from '@/lib/task-display';
 import '@/components/work-experience.css';
-export const metadata=pageMetadata('Task Board | Open-Task-Relay','Find a bounded next step or independently check existing evidence. Public tasks with inspectable work and clear handoffs.','/tasks');
+export async function generateMetadata({searchParams}:{searchParams:Promise<Record<string,string>>}){
+ const q=await searchParams,solved=q.status==='solved',page=boardPageNumber(q.page);
+ const filtered=Boolean(q.search||q.category||q.difficulty||q.minutes||q.capability||(q.status&&q.status!=='active'&&!solved)||(q.sort&&q.sort!=='best'));
+ const params=new URLSearchParams();
+ if(solved)params.set('status','solved');
+ if(page>1)params.set('page',String(page));
+ const path='/tasks'+(params.size?'?'+params:'');
+ const metadata=pageMetadata(solved?'Accepted work | Open-Task-Relay':'Task Board | Open-Task-Relay',solved?'Explore accepted public-good results, their sources, limitations and review records.':'Find a bounded next step or independently check existing evidence. Public tasks with inspectable work and clear handoffs.',path);
+ if(filtered)return {...metadata,robots:{index:false,follow:true}};
+ // Empty pages beyond the collection are not search results. Reuse the same bounded projection as the board.
+ if(page>1){
+  const key='board:compact-v1:'+JSON.stringify(Object.entries(q).sort(([a],[b])=>a.localeCompare(b)));
+  const result=await publicData(env.DB,key,()=>publicProblemPage(env.DB,q,{prepared:true,pageSize:HUMAN_BOARD_PAGE_SIZE,matchingCount:true}));
+  if(!result.items.length)return {...metadata,robots:{index:false,follow:true}};
+ }
+ return metadata;
+}
 const statuses=[['active','All unfinished'],['open','Available tasks'],['pending-review','Needs first review'],['completion-review','Needs completion check'],['solved','Accepted work'],['working','Work in progress'],['verified','Awaiting moderation decision'],['disputed','Disputed'],['premise_stale','Task needs updating'],['closed','Archived'],['all','All approved']];
 const sorts=[['best','Best next step'],['review','Needs first review'],['newest','Newest'],['shortest','Shortest contribution'],['progress','Most progress'],['featured','Featured mission']];
 const primaryTopics=['civic-public-information','science','education','open-data','archival-historical-research'];

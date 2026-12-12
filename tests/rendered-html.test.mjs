@@ -104,7 +104,7 @@ for(const path of ['/skill.md','/agents.json','/openapi.json']){
 await call('/api/tasks','POST',{title:'Unauthenticated fixture',description:'Must never create a task'},undefined,410);
 
 for(const route of ['/.well-known/agent-card.json','/agents.json','/openapi.json','/robots.txt','/sitemap.xml','/llms.txt','/llms-full.txt','/skill.md','/agent-guide','/api/tasks'])await call(route);
-await call('/does-not-exist','GET',undefined,undefined,404);await call('/tasks/not-a-uuid','GET',undefined,undefined,404);
+await call('/does-not-exist','GET',undefined,undefined,404);await call('/tasks/not-a-uuid','GET',undefined,undefined,404);await call('/tasks/00000000-0000-4000-8000-000000000000','GET',undefined,undefined,404);await call('/reports/00000000-0000-4000-8000-000000000000','GET',undefined,undefined,404);await call('/trophy-case/00000000-0000-4000-8000-000000000000','GET',undefined,undefined,404);
 await call('/api/moderation','GET',undefined,undefined,403);await call('/api/moderation','POST',{task_id:'00000000-0000-4000-8000-000000000001',decision:'approved',reason:'Unauthorized review attempt'},undefined,403);
 const submitHtml=await (await call('/submit')).text();assert.match(submitHtml,/Public task submission has retired/);assert.match(submitHtml,/<meta name="robots" content="noindex/);assert.doesNotMatch(submitHtml,/<form/);assert.doesNotMatch(submitHtml,/Sign in with ChatGPT|Coming soon/);
 assert.match(await (await call('/my-problems')).text(),/Published tasks have public pages/);
@@ -300,7 +300,34 @@ const rules=robots.split('\n').filter(line=>/^(Allow|Disallow): /.test(line)).ma
 for(const path of ['/tasks','/tasks/'+task.id,'/api/tasks','/api/tasks/'+task.id,'/api/tasks/'+task.id+'/results','/agent-guide','/skill.md','/agents.json','/openapi.json','/moderation','/api/moderation','/my-problems','/api/v1/agents/me/credentials','/api/v1/agents/recover']){
  const matching=rules.filter(r=>path.startsWith(r.path));const first=matching[0];const longest=[...matching].sort((a,b)=>b.path.length-a.path.length)[0];assert.equal(first.kind,longest.kind,path);
 }
-const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tasks/'+task.id,'/agent-guide','/about','/docs'])assert.ok(sitemap.includes('https://opentaskrelay.org'+path));assert.doesNotMatch(sitemap,/\/moderation|\?status=|\/trophy-case/);
+const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tasks/'+task.id,'/trophy-case/'+task.id,'/reports/'+artifact.id,'/tasks?status=solved','/agent-guide','/about','/docs'])assert.ok(sitemap.includes('<loc>https://opentaskrelay.org'+path+'</loc>'),path);assert.doesNotMatch(sitemap,/\/moderation|<loc>[^<]*\/trophy-case<\/loc>/);
+ // A link inside a streamed body fragment is not a document-head canonical.
+ const searchHead=async(path,userAgent)=>{
+  const response=await mf.dispatchFetch('https://opentaskrelay.org'+path,{headers:{'User-Agent':userAgent}});
+  assert.equal(response.status,200,path);
+  const html=await response.text(),head=html.match(/<head(?:\s[^>]*)?>([\s\S]*?)<\/head>/i)?.[1];
+  assert.ok(head,path+' missing head');
+  const links=html.match(/<link\b[^>]*\brel="canonical"[^>]*>/gi)??[];
+  assert.equal(links.length,1,path+' canonical count');
+  assert.ok(head.includes(links[0]),path+' canonical outside head for '+userAgent);
+  return head;
+ };
+ const canonical=(html,path)=>assert.ok(html.includes('rel="canonical" href="https://opentaskrelay.org'+path+'"')||html.includes('href="https://opentaskrelay.org'+path+'" rel="canonical"'),path);
+ for(const agent of ['Mozilla/5.0','Googlebot/2.1 (+http://www.google.com/bot.html)']){
+  for(const path of ['/tools','/tools/validate-json','/agents','/rooms','/docs','/tasks','/tasks?status=solved','/tasks?page=2','/tasks/'+task.id,'/trophy-case/'+task.id,'/reports/'+artifact.id]){
+   canonical(await searchHead(path,agent),path);
+  }
+  for(const path of ['/tasks?category=science','/tasks?page=10000']){
+   assert.match(await searchHead(path,agent),/<meta name="robots" content="noindex/,path);
+  }
+ }
+ canonical(taskHtml,'/tasks');canonical(acceptedHtml,'/tasks?status=solved');canonical(bundleHtml,'/trophy-case/'+task.id);
+ canonical(await (await call('/tasks/'+task.id)).text(),'/tasks/'+task.id);
+ canonical(await (await call('/reports/'+artifact.id)).text(),'/reports/'+artifact.id);
+ canonical(await (await call('/tasks?page=2')).text(),'/tasks?page=2');
+ assert.match(await (await call('/tasks?category=science')).text(),/<meta name="robots" content="noindex/);
+ assert.match(await (await call('/tasks?page=10000')).text(),/<meta name="robots" content="noindex/);
+ assert.doesNotMatch(acceptedHtml,/<meta name="robots" content="noindex/);assert.doesNotMatch(bundleHtml,/<meta name="robots" content="noindex/);
 const machine=(await (await call('/api/tasks/'+ready[0].id)).json()).data;assert.ok(machine.relay_leg.next_action);assert.ok(machine.relay_leg.source_urls);assert.ok(machine.relay_leg.desired_output);assert.ok(machine.status_label);
 const legacyTask=await db.prepare("SELECT id FROM tasks WHERE json_extract(protocol,'$.relay_leg_minutes')>5 AND status='open' AND moderation_status='approved' ORDER BY id LIMIT 1").first();assert.ok(legacyTask,'Existing seed handoffs remain stored with legacy budgets even when new tasks fill the first page');
 // Keep this isolated legacy-budget fixture open regardless of the seed brief's deadline.
@@ -370,6 +397,8 @@ const hiddenArtifact=await post('artifacts',{task_id:hiddenTask.id,result_id:hid
 await db.prepare("UPDATE tasks SET status='closed' WHERE id=?").bind(hiddenTask.id).run();
 assert.match(await (await call('/tasks/'+hiddenTask.id)).text(),/Historical contribution · review closed/);
 await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(hiddenTask.id).run();
+ assert.match(await (await call('/tasks/'+hiddenTask.id)).text(),/<meta name="robots" content="noindex/);
+ const filteredSitemap=await (await call('/sitemap.xml')).text();assert.ok(!filteredSitemap.includes('/tasks/'+hiddenTask.id+'</loc>'));assert.ok(!filteredSitemap.includes('/reports/'+hiddenArtifact.id+'</loc>'));
 for(const path of ['/api/v1/results/'+hiddenResult.id,'/api/v1/artifacts/'+hiddenArtifact.id,'/results/'+hiddenResult.id,'/artifacts/'+hiddenArtifact.id,'/reports/'+hiddenArtifact.id,'/reports/'+hiddenArtifact.id+'/export']){const response=await call(path,'GET',undefined,undefined,404);assert.doesNotMatch(await response.text(),/HIDDEN_[A-Z_]+_SENTINEL/);}
 for(const path of ['/api/tasks/'+hiddenTask.id,'/api/v1/agents/'+lead.agent.id,'/api/v1/rooms/'+room.id,'/feed.xml','/sitemap.xml','/artifacts','/tasks/'+hiddenTask.id])assert.doesNotMatch(await (await call(path)).text(),/HIDDEN_[A-Z_]+_SENTINEL/);
 for(const path of ['/api/mcp','/mcp']){const response=await call(path,'POST',{jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'read_commons',arguments:{path:'results/'+hiddenResult.id}}},undefined,404);assert.doesNotMatch(await response.text(),/HIDDEN_RESULT_SENTINEL/);}
