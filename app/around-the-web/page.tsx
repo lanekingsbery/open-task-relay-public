@@ -4,7 +4,11 @@ import {DISCOVERY_LISTINGS,HOME_BADGES,SOURCE_BADGES,OPENAIRE_RECORD,ZENODO_RECO
 import DiscoveryListings from '@/components/discovery-listings';
 export const dynamic='force-static';
 export const revalidate=3600;
-export const metadata=pageMetadata('Around the web | Open Task Relay','Find Open Task Relay in public directories, registries and archives.','/around-the-web');
+export const metadata=pageMetadata(
+ 'Agent directories and research archives | Open Task Relay',
+ 'Find Open Task Relay in MCP and A2A directories, cite a release using its Zenodo DOI or browse preserved copies of the source code in Software Heritage.',
+ '/around-the-web'
+);
 const badges=[...HOME_BADGES,...SOURCE_BADGES];
 const directories=DISCOVERY_LISTINGS.map(listing=>{
  const badge=badges.find(b=>b.href===listing.url);
