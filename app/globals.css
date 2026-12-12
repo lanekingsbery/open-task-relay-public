@@ -1,5 +1,12 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
 @import "tw-animate-css";
+/* Generate utilities for the application and the UI primitives it uses.
+   The other vendored examples stay available without adding global styles. */
+@source "./";
+@source "../lib";
+@source "../hooks";
+@source "../components/*.{ts,tsx}";
+@source "../components/ui/{button,dialog,tabs,textarea}.tsx";
 @custom-variant dark (&:where(.dark, .dark *));
 @theme inline {
   --color-background:var(--background); --color-foreground:var(--foreground);
@@ -575,6 +582,8 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 .relay-home-intro .home-invitation{font-size:18px;line-height:1.65;max-width:450px;color:var(--muted-foreground)}
 .prose .archive-entry{margin-block:1.1rem;overflow-wrap:anywhere}
 .prose .archive-entry .meta{margin-top:.2rem}
+.archive-pages a,.archive-pages [aria-current]{display:inline-grid;place-items:center;min-width:44px;min-height:44px}
+.archive-pages [aria-current]{background:var(--surface-muted);border-radius:8px;font-weight:650}
 .research-links{display:flex;flex-wrap:wrap;gap:.6rem 1.4rem;margin-block:1.5rem}
 .relay-home-character{grid-column:auto;grid-row:auto;width:100%;max-width:360px;height:auto;justify-self:end;border-radius:28px}
 .home-prompt{margin-top:26px}.home-prompt-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px 24px}
@@ -611,7 +620,11 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 .gallery-controls button{min-width:44px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--foreground);padding:8px 12px;cursor:pointer}
 .gallery-controls span{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 .gallery-controls button:focus-visible,.accepted-gallery a:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
-.gallery-body{touch-action:pan-y;min-height:190px}.gallery-body article[hidden]{display:none}
+.gallery-body{touch-action:pan-y;min-height:190px}
+.gallery-links{display:flex;flex-wrap:wrap;gap:0 24px;align-items:baseline;margin-top:16px;color:var(--primary);font-size:14px}
+.gallery-links>a,.gallery-directory summary,.gallery-directory a{display:block;padding:10px 0;text-decoration:underline;text-underline-offset:3px}
+.gallery-directory{padding:0;min-width:0;flex:1 1 170px}.gallery-directory summary{display:list-item}
+.gallery-directory ul{list-style:disc;padding-left:20px;overflow-wrap:anywhere}
 .gallery-body h3{font-size:clamp(23px,2.6vw,30px);line-height:1.3;letter-spacing:-.6px;max-width:650px;margin:0 0 12px;overflow-wrap:anywhere}
 .gallery-body h3 a{color:var(--foreground);text-decoration:none}.gallery-body h3 a:hover{text-decoration:underline}
 .pulse-reference-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:24px 0}

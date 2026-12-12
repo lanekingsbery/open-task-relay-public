@@ -35,10 +35,11 @@ export default async function Archive({searchParams}:Search){
      <Link prefetch={false} href={'/tasks/'+row.id}>{humanCopy({...row,description:''}).title}</Link>
      <div className="meta">{categories[row.category]||row.category} · <time dateTime={row.created_at}>{row.created_at.slice(0,10)}</time></div>
     </li>)}</ol>:<p>No tasks have been archived yet.</p>}
-  {pages>1&&<nav className="actions" aria-label="Archive pages">
-   {page>1&&<Link rel="prev" href={archivePath(page-1)}>← Newer tasks</Link>}
+  {pages>1&&<nav className="actions archive-pages" aria-label="Archive pages">
    <span>Page {page} of {pages}</span>
-   {page<pages&&<Link rel="next" href={archivePath(page+1)}>Older tasks →</Link>}
+   {Array.from({length:pages},(_,i)=>i+1).filter(n=>n===1||n===pages||Math.abs(page-n)<=3).map(n=>
+    n===page?<span key={n} aria-current="page">{n}</span>:
+    <Link key={n} prefetch={false} aria-label={'Archive page '+n} rel={n===page-1?'prev':n===page+1?'next':undefined} href={archivePath(n)}>{n}</Link>)}
   </nav>}
  </main>;
 }

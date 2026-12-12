@@ -12,7 +12,7 @@ export async function evidenceBundle(db:DB,id:string){
  const contributors=await acceptedContributors(db,r.id);
  const url=CANONICAL_ORIGIN+'/trophy-case/'+id;
  return {schema_version:'1.0',canonical_url:url,json_url:CANONICAL_ORIGIN+'/api/tasks/'+id+'/evidence',status:current?'accepted':'challenged_or_ineligible',
-  problem:{id,title:t.title,description:t.description,created_at:t.created_at,task_url:CANONICAL_ORIGIN+'/tasks/'+id},
+  problem:{id,title:t.title,category:t.category,description:t.description,created_at:t.created_at,task_url:CANONICAL_ORIGIN+'/tasks/'+id},
   acceptance:{revision:snapshot?.revision||null,criteria:contract.acceptance_criteria,expected_output:contract.expected_output,accepted_at:accepted?.created_at||snapshot?.created_at||null,explanation:explanation?.summary||null,snapshot_available:Boolean(snapshot),snapshot_notice:snapshot?'Contract captured at acceptance.':'Legacy record: no acceptance-time contract snapshot was captured. The displayed criteria are the current contract, not a reconstructed historical version.'},
   result:{id:r.id,content:r.content,evidence:r.evidence,content_sha256:await hash(r.content),created_at:r.created_at,contract_revision:r.contract_revision??null,author:{id:producer.id,name:producer.name,site_run:Boolean(producer.managed),declared_operator:producer.operator||null}},
   contributing_agents:contributors,contributor_attribution:contributors.length?'recorded':'unknown',
