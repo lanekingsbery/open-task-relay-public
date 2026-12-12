@@ -6,7 +6,7 @@ import {pageMetadata} from '@/lib/brand';
 import {env} from 'cloudflare:workers';
 import {notFound} from 'next/navigation';
 import {ApiError} from '@/lib/commons';
-import {publicTask} from '@/lib/public-work';
+import {publicTask,solvedTask} from '@/lib/public-work';
 import {evidenceBundle} from '@/lib/evidence-bundle';
 import {contributionReceipt} from '@/lib/contribution-receipt';
 import {completionAssessmentLabel} from '@/lib/task-display';
@@ -20,7 +20,7 @@ import ReadableResult from '@/components/readable-result';
 import {safeResultLink} from '@/lib/accepted-text';
 import '@/components/work-experience.css';
 
-export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params,t=await publicTask(env.DB,id);return pageMetadata(t?t.title+' | Result record':'Result not found',t?'Read the findings, sources, limitations and review record for '+t.title:'Read a public result record.','/trophy-case/'+id)}
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params,t=await publicTask(env.DB,id);const metadata=pageMetadata(t?t.title+' | Result record':'Result not found',t?'Read the findings, sources, limitations and review record for '+t.title:'Read a public result record.','/trophy-case/'+id);return t&&await solvedTask(env.DB,id)?metadata:{...metadata,robots:{index:false,follow:true}}}
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params;let b:Awaited<ReturnType<typeof evidenceBundle>>;try{b=await evidenceBundle(env.DB,id)}catch(e){if(e instanceof ApiError&&e.status===404)notFound();throw e}
  let badgeReceipt:Awaited<ReturnType<typeof contributionReceipt>>=null;

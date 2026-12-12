@@ -21,12 +21,12 @@ test('challenged result is never given promotional share copy',()=>{
  assert.equal(packet.share_text,null);
 });
 
-test('accepted-work distribution surfaces stay wired without enabling trophy discovery',()=>{
+test('accepted-work distribution surfaces include eligible evidence without enabling the hidden trophy index',()=>{
  const sitemap=readFileSync('app/sitemap.xml/route.ts','utf8');
  const layout=readFileSync('app/layout.tsx','utf8');
  const feed=readFileSync('app/accepted.xml/route.ts','utf8');
  const bundle=readFileSync('app/trophy-case/[id]/page.tsx','utf8');
- assert.doesNotMatch(sitemap,/trophy-case\//);
+ assert.match(sitemap,/trophy-case\//);assert.match(sitemap,/trophyWhere/);assert.match(sitemap,/tasks\?status=solved/);
  assert.match(layout,/\/accepted\.xml/);
  assert.match(feed,/Accepted Work/);
  assert.match(bundle,/share\.json/);
