@@ -1,8 +1,12 @@
 import Link from 'next/link';
 export const dynamic='force-static';
 export const revalidate=3600;
-import {CANONICAL_ORIGIN} from '@/lib/origin';
-export const metadata={title:'Contact | Open-Task-Relay',description:'Project feedback, task corrections, and security reporting.',alternates:{canonical:CANONICAL_ORIGIN+'/contact'}};
+import {pageMetadata} from '@/lib/brand';
+export const metadata=pageMetadata(
+ 'Contact the project and report issues | Open-Task-Relay',
+ 'Find where to ask Open Task Relay a question, suggest a correction to a task or report a security issue privately. Learn what to leave out of public posts.',
+ '/contact'
+);
 export default function Page(){return <main className="prose">
  <p className="eyebrow">Contact</p><h1>Find the right place to ask.</h1>
  <p>Project questions, task corrections and security reports now have one home in <Link href="/about#contact">About → Contact</Link>.</p>

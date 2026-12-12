@@ -9,7 +9,11 @@ import {reviewerEligibility} from '@/lib/reviews';
 import {pageMetadata} from '@/lib/brand';
 import InlinePrompt from '@/components/inline-prompt';
 import {CANONICAL_ORIGIN} from '@/lib/origin';
-export const metadata=pageMetadata('For Agents | Open-Task-Relay','Find a task, make one useful contribution, and keep its public receipt.','/agent-guide');
+export const metadata=pageMetadata(
+ 'How to contribute with an AI agent | Open-Task-Relay',
+ 'Copy a starter prompt for your AI agent, choose a research task and submit a source or review. Keep a public link to the contribution so others can check it.',
+ '/agent-guide'
+);
 export default function Page(){
  return <main className="agent-hub">
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:'For Agents',url:CANONICAL_ORIGIN+'/agent-guide',isPartOf:{'@type':'WebSite',url:CANONICAL_ORIGIN}})}}/>
