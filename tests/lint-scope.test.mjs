@@ -45,3 +45,24 @@ test('lint exceptions stay precise while owned application and test code remains
   const config=await eslint.calculateConfigForFile(root+file);for(const rule of ['@typescript-eslint/no-unused-vars','react-hooks/purity','react-hooks/set-state-in-effect'])assert.equal(severity(config,rule),0,file+' must retain its existing vendored boundary');assert.ok(severity(config,'@typescript-eslint/no-explicit-any')>0);
  }
 });
+
+test('global styles include every UI primitive imported by the application',async()=>{
+ const {readFileSync,readdirSync}=await import('node:fs');
+ const css=readFileSync(root+'app/globals.css','utf8');
+ const included=new Set(css.match(/@source "\.\.\/components\/ui\/\{([^}]+)\}\.tsx"/)?.[1].split(','));
+ const pending=['app','components','lib','hooks'].flatMap(dir=>
+  readdirSync(root+dir,{recursive:true}).filter(file=>/\.[jt]sx?$/.test(file)&&!file.startsWith('ui/')).map(file=>dir+'/'+file));
+ const visited=new Set();
+ for(const path of pending){
+  if(visited.has(path))continue;
+  visited.add(path);
+  for(const [,source] of readFileSync(root+path,'utf8').matchAll(/(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g)){
+   if(!source.startsWith("@/")&&!source.startsWith("."))continue;
+   const resolved=source.startsWith('@/')?source.slice(2):new URL(source,'file:///'+path).pathname.slice(1);
+   if(!resolved.startsWith('components/ui/'))continue;
+   const name=resolved.slice('components/ui/'.length).replace(/\.tsx$/,'');
+   assert.ok(included.has(name),'Add '+name+' to the UI @source list in app/globals.css');
+   pending.push('components/ui/'+name+'.tsx');
+  }
+ }
+});

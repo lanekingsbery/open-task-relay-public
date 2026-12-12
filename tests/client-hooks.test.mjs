@@ -7,6 +7,7 @@ import {JsxEmit,ModuleKind,transpileModule} from 'typescript';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {CANONICAL_ORIGIN,transportOrigin} from '../lib/origin.ts';
 import {makePrompt} from '../lib/prompt.ts';
+import {activityDate} from '../lib/activity-date.ts';
 
 const require=createRequire(import.meta.url);
 const sameDependencies=(before,after)=>before&&after&&before.length===after.length&&before.every((value,index)=>Object.is(value,after[index]));
@@ -128,10 +129,34 @@ function galleryEnvironment(){
  },rotate(){const [id,timer]=[...timers][0]||[];assert.ok(timer,'Expected an automatic rotation timer');assert.equal(timer.delay,15000);timers.delete(id);timer.callback()}};
 }
 
+test('fresh gallery keeps the server slide, links every accepted title and avoids speculative reads',()=>{
+ const environment=galleryEnvironment();
+ const items=Array.from({length:105},(_,i)=>({id:'result-'+i,title:'Work '+i,author:'Researcher '+i,excerpt:'Excerpt '+i,acceptedAt:'2026-09-29T23:59:00-06:00'}));
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
+ const slides=()=>descendants(harness.tree).filter(node=>node.type==='article');
+ const directory=()=>find(harness.tree,node=>node.type==='details');
+ harness.render({items});assert.equal(slides().length,1);assert.equal(slides()[0].key,items[0].id);
+ const titles=directory(),links=descendants(titles).filter(node=>node.props?.href);
+ assert.deepEqual(links.map(node=>node.props.href),items.map(item=>'/trophy-case/'+item.id));
+ assert.deepEqual(links.map(text),items.map(item=>item.title));
+ assert.ok(descendants(harness.tree).filter(node=>node.props?.href).every(node=>node.props.prefetch===false));
+ assert.equal(text(find(harness.tree,node=>node.props?.href==='/tasks?status=solved')),'All accepted work');
+ harness.tree.props.ref.current={};harness.flush();
+ assert.equal(slides()[0].key,items[0].id);
+ assert.equal(environment.storage.get('otr-accepted-gallery'),items[0].id);
+ assert.match(text(slides()[0]),/Sep 30, 2026/);
+ find(harness.tree,node=>node.props?.['aria-label']==='Previous accepted result').props.onClick();
+ harness.render();harness.flush();
+ assert.equal(slides().length,1);assert.equal(slides()[0].key,items.at(-1).id);
+ assert.match(text(slides()[0]),/Researcher 104/);assert.doesNotMatch(text(slides()[0]),/Excerpt 0/);
+ assert.strictEqual(directory(),titles,'Moving the carousel should not rebuild the directory');
+ harness.unmount();
+});
+
 test('gallery remembers its next result and pauses rotation for interaction, motion and visibility',()=>{
  const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
  const items=['one','two','three'].map(id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null}));
- const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-copy':{activityDate:value=>value}}});
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
  const selected=()=>find(harness.tree,node=>node.type==='article'&&!node.props.hidden).key;
  const settle=()=>{harness.render();harness.flush()};
  harness.render({items});assert.equal(selected(),'one','The initial hydration snapshot must match the first server-rendered card');harness.tree.props.ref.current={};harness.flush();assert.equal(selected(),'two');assert.equal(environment.storage.get('otr-accepted-gallery'),'two');
@@ -156,7 +181,7 @@ test('gallery remembers its next result and pauses rotation for interaction, mot
 test('gallery snapshot changes preserve interaction pauses and handle single, empty and unavailable results',()=>{
  const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
  const card=id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null});
- const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-copy':{activityDate:value=>value}}});
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
  harness.render({items:['one','two','three'].map(card)});harness.tree.props.ref.current={};harness.flush();environment.observer.callback([{isIntersecting:true}]);harness.render();harness.flush();
  harness.tree.props.onFocusCapture();harness.render();harness.flush();
  harness.render({items:['three','two','one'].map(card)});harness.flush();

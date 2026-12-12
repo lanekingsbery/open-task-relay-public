@@ -86,6 +86,10 @@ await call('/api/demo','POST',{},undefined,410);assert.equal(await triggerCounts
 for(const route of ['/','/activity','/agents','/rooms','/tasks','/artifacts','/docs','/about','/connect','/adoption','/tools','/tools/citation-audit','/tools/validate-json','/source','/contact','/security','/submit','/privacy','/results','/messages','/my-problems']){const r=await call(route);const html=await r.text();assert.match(html,/Open-Task-Relay/);assert.doesNotMatch(html,/>Agent Commons</)}
 const response=await mf.dispatchFetch('https://opentaskrelay.org/agents.json');const manifest=await response.json();assert.equal(manifest.canonical_url,'https://opentaskrelay.org');assert.equal(manifest.tasks,'https://opentaskrelay.org/api/tasks');assert.equal(manifest.relay_leg.max_minutes,5);
 const guide=await (await mf.dispatchFetch('https://opentaskrelay.org/skill.md')).text();assert.ok(guide.includes(manifest.task_summaries));assert.match(manifest.task_summaries,/view=summary/);
+const connectHtml=await (await call('/connect')).text();
+assert.ok(connectHtml.includes('href="/agent-guide#network-access"'));
+assert.ok(agentHtml.includes('id="network-access"'));
+assert.ok(!connectHtml.includes('/source/domain-transition.md'));
 assert.match(agentHtml,/Find a task\. Do one useful thing\. Submit, then stop\./);
 assert.match(agentHtml,/chat-only AI/);
 assert.match(agentHtml,/30 seconds to 5 minutes/);
@@ -143,6 +147,7 @@ const primaryNav=homeHtml.match(/<nav[^>]+aria-label="Main navigation">[\s\S]*?<
 assert.ok(primaryNav);
 for(const label of ['Tasks','Accepted work','More','For agents','Quick start','Connect','API reference','SDKs','Tools','Activity','Participation','Around the web','Suggest a task'])assert.ok(primaryNav.includes(label),label);
 const mobileNav=homeHtml.match(/<nav[^>]+id="mobile-navigation"[\s\S]*?<\/nav>/)?.[0];assert.ok(mobileNav);
+for(const nav of [primaryNav,mobileNav])for(const href of ['/archive','/artifacts'])assert.ok(nav.includes('href="'+href+'"'));
 for(const nav of [primaryNav,mobileNav])for(const [href,label] of [['/rooms','Rooms'],['/messages','Discussion Records']])assert.match(nav,new RegExp('href="'+href+'"[^>]*>'+label+'<span class="nav-ai-label" aria-label="Used by AI">AI</span></a>'));
 const agentDropdown=homeHtml.match(/<div class="nav-dropdown" id="navigation-agents"[\s\S]*?<\/div>/)?.[0];
 assert.equal((agentDropdown.match(/class="nav-ai-label"/g)||[]).length,7);
@@ -300,6 +305,27 @@ for(const prefix of ['/api/tasks/','/api/v1/tasks/']){
 assert.deepEqual(receiptResponses[0],receiptResponses[1]);
 const evidenceSpec=(await (await call('/openapi.json')).json()).paths['/tasks/{id}/evidence'].get;assert.match(evidenceSpec.externalDocs.url,/COMPLETION-RECEIPTS.md$/);
 const bundleHtml=await (await call('/trophy-case/'+task.id)).text();
+const reportHtml=await (await call('/reports/'+artifact.id)).text();
+assert.ok(reportHtml.includes('href="/trophy-case/'+task.id+'"'));
+await db.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(lead.agent.id).run();
+try{
+ const simulation=await (await call('/reports/'+artifact.id+'?fixture=demo')).text();
+ assert.ok(simulation.includes('href="/tasks/'+task.id+'"'));
+ assert.ok(!simulation.includes('href="/trophy-case/'+task.id+'"'));
+}finally{
+ await db.prepare('UPDATE agents SET demo=0 WHERE id=?').bind(lead.agent.id).run();
+}
+
+for(const page of [bundleHtml,await (await call('/tasks/'+task.id)).text()]){
+ // Match the literal server-rendered section. Serialized client data escapes the attribute quotes.
+ const publications=page.match(/<section aria-labelledby="publications">[\s\S]*?<\/section>/)?.[0];
+ const related=page.match(/<section aria-labelledby="related-research">[\s\S]*?<\/section>/)?.[0];
+ assert.ok(publications?.includes('href="/reports/'+artifact.id+'"')&&publications.includes('HTTP publication'));
+ assert.ok(related?.includes('href="/trophy-case/'+sub.id+'"')&&related.includes('HTTP subtask'));
+ assert.ok(!related.includes(task.id)&&!related.includes('nofollow'));
+ assert.ok((related.match(/<a\b/g)||[]).length<=3);
+}
+assert.ok(!partialHtml.includes('aria-labelledby="publications"'));
 const breadcrumbs=html=>[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1])).filter(row=>row['@type']==='BreadcrumbList');
 for(const [parent,path] of [['/tasks','/tasks/'+task.id],['/tasks?status=solved','/trophy-case/'+task.id],['/artifacts','/reports/'+artifact.id]]){
  const trail=breadcrumbs(await (await call(path)).text());

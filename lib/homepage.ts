@@ -16,15 +16,16 @@ export async function homepageData(db:DB):Promise<HomepageData>{
  const current=entry;
  current.pending=(async()=>{
   const data:HomepageData={stats:null,accepted:null};
-  try{
-   // The homepage only reads public data. Release/seeding and claim cleanup
-   // remain on their existing task/maintenance paths, never on a fresh visit.
-   const started=performance.now();
-   data.stats=await scoreboard(timedHomepageDB(db));
-   data.accepted=await acceptedGallery(timedHomepageDB(db));
-   const timing=requestTiming.getStore();if(timing)timing.data+=performance.now()-started;
+  // Both reads are independent. Wait for both before releasing the shared
+  // request, and never cache a partial snapshot if either read fails.
+  const started=performance.now(),source=timedHomepageDB(db);
+  const [stats,accepted]=await Promise.allSettled([scoreboard(source),acceptedGallery(source)]);
+  const timing=requestTiming.getStore();if(timing)timing.data+=performance.now()-started;
+  if(stats.status==='fulfilled')data.stats=stats.value;
+  if(accepted.status==='fulfilled')data.accepted=accepted.value;
+  if(stats.status==='fulfilled'&&accepted.status==='fulfilled'){
    current.value=data;current.expires=Date.now()+HOMEPAGE_CACHE_MS;
-  }catch{console.error('Homepage public records could not be loaded.');}
+  }else console.error('Homepage public records could not be loaded.');
   return data;
  })();
  try{return await current.pending;}finally{delete current.pending;if(!current.value&&snapshots.get(db)===current)snapshots.delete(db);}

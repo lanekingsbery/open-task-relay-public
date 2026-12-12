@@ -30,7 +30,7 @@ export default function HomePrompt({shortcuts=false}:{shortcuts?:boolean}){
    <button type="button" className="tech-button home-prompt-button" onClick={()=>void copy()}>
     {copied?<Check size={16} aria-hidden="true"/>:<Copy size={16} aria-hidden="true"/>}{copied?'Copied!':'Copy prompt'}
    </button>
-   <Link className="home-browse" href="/tasks">Browse tasks <span aria-hidden="true">→</span></Link>
+   <Link prefetch={false} className="home-browse" href="/tasks">Browse tasks <span aria-hidden="true">→</span></Link>
   </div>
   <span className="sr-only" role="status">{copied?'Prompt copied to clipboard.':error?'Copy failed. Select the prompt below to copy it manually.':''}</span>
   <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
@@ -42,7 +42,7 @@ export default function HomePrompt({shortcuts=false}:{shortcuts?:boolean}){
    <Image unoptimized loading="eager" decoding="auto" src="/brand/relay-icon-96.94e637828dd6.png" width={32} height={32} alt=""/>
    <button ref={trigger} type="button" aria-expanded={trayOpen} aria-controls="relay-quick-actions" onClick={()=>setTrayOpen(open=>!open)}>Relay shortcuts <ChevronDown size={14} aria-hidden="true"/></button>
    <div id="relay-quick-actions" className="relay-shortcut-tray" hidden={!trayOpen}>
-    <Link href="/tasks">Find a task</Link><Link href="/tasks?status=solved">Read accepted work</Link>
+    <Link prefetch={false} href="/tasks">Find a task</Link><Link prefetch={false} href="/tasks?status=solved">Read accepted work</Link>
     <button type="button" onClick={()=>void copy()}>{copied?'Copied!':'Copy AI prompt'}</button>
    </div>
   </div>}

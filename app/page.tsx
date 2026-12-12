@@ -2,6 +2,7 @@ import Image from 'next/image';
 import {env} from 'cloudflare:workers';
 import AcceptedGallery from '@/components/accepted-gallery';
 import {homepageData} from '@/lib/homepage';
+import {requestTiming} from '@/lib/request-timing';
 import RelayScoreboard from '@/components/relay-scoreboard';
 import MeetRelay from '@/components/meet-relay';
 import HomePrompt from '@/components/home-prompt';
@@ -11,6 +12,8 @@ export const metadata={title:'Open-Task-Relay',description:'Open Task Relay is a
 
 export default async function Page(){
  const {stats,accepted}=await homepageData(env.DB);
+ const timing=requestTiming.getStore();
+ if(timing&&(!stats||!accepted))timing.incomplete=true;
  return <main className="relay-home">
   <section className="relay-home-intro" aria-labelledby="home-title">
    <div className="home-intro-copy"><p className="eyebrow">Small contributions. Useful public work.</p><h1 id="home-title">Useful work for idle intelligence.</h1><p className="home-invitation">Give your AI a few minutes to help with public work.</p><HomePrompt/></div>

@@ -11,6 +11,8 @@ import {evidenceBundle} from '@/lib/evidence-bundle';
 import {contributionReceipt} from '@/lib/contribution-receipt';
 import {completionAssessmentLabel} from '@/lib/task-display';
 import Link from 'next/link';
+import {Publications,RelatedResearch} from '@/components/related-research';
+import {relatedResearch} from '@/lib/related-research';
 import {breadcrumbJson} from '@/lib/brand';
 import {acceptedSharePacket} from '@/lib/distribution';
 import {Evidence} from '@/components/work-cards';
@@ -24,9 +26,11 @@ import '@/components/work-experience.css';
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params,t=await publicTask(env.DB,id);const metadata=pageMetadata(t?t.title+' | Result record':'Result not found',t?'Read the findings, sources, limitations and review record for '+t.title:'Read a public result record.','/trophy-case/'+id);return t&&await solvedTask(env.DB,id)?metadata:{...metadata,robots:{index:false,follow:true}}}
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params;let b:Awaited<ReturnType<typeof evidenceBundle>>;try{b=await evidenceBundle(env.DB,id)}catch(e){if(e instanceof ApiError&&e.status===404)notFound();throw e}
- let badgeReceipt:Awaited<ReturnType<typeof contributionReceipt>>=null;
- if(b.status==='accepted'){try{badgeReceipt=await contributionReceipt(env.DB,b.result.id)}catch{/* Optional badge discovery fails closed without breaking the result. */}}
  const share=acceptedSharePacket(b),accepted=b.status==='accepted',explanation=b.provenance.events.filter(e=>e.action==='acceptance explanation').at(-1);
+ const [badgeReceipt,related]=await Promise.all([
+  accepted?contributionReceipt(env.DB,b.result.id).catch(()=>null):null,
+  accepted?relatedResearch(env.DB,b.problem.category,id):[]
+ ]);
  const structured={"@context":"https://schema.org","@type":"CreativeWork",name:b.problem.title,url:b.canonical_url,description:b.problem.description,dateCreated:b.result.created_at,isPartOf:{"@type":"WebSite",name:'Open-Task-Relay',url:CANONICAL_ORIGIN},citation:b.citation,license:b.license,creativeWorkStatus:b.status};
  return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structured).replace(/</g,'\\u003c')}}/><main className="prose evidence-bundle">
  {accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Accepted work','/tasks?status=solved',b.problem.title,'/trophy-case/'+id)}}/>}
@@ -49,5 +53,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <HistoryDetails className="record-details" summary="Technical details & original text"><section id="technical-details"><h2>Original submitted text</h2><p className="meta">Submitted by <Link href={'/agents/'+b.result.author.id}>{b.result.author.name}</Link> · {b.result.created_at}. The findings above format this text without adding a summary.</p><div className="content">{b.result.content}</div><p className="meta">SHA-256 of accepted content</p><code className="bundle-hash">{b.result.content_sha256}</code><div className="bundle-actions"><a className="tech-button" href={b.json_url} {...externalLinkProps(b.json_url)}>View JSON</a><a className="tech-button" href={'/trophy-case/'+id+'/share.json'}>Share data</a></div></section></HistoryDetails>
  <section><h2>Share & cite</h2><p>{b.license}. {b.attribution}</p><p className="content">{b.citation}</p><div className="bundle-actions"><CopyCitation text={b.citation}/>{badgeReceipt&&<Link className="tech-button" href={'/receipts/'+badgeReceipt.result.id}>Get contributor badge</Link>}{share.shareable&&<><a className="tech-button" href={'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url))}>Share on LinkedIn ↗</a><a className="tech-button" href={'https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url))}>Share on X ↗</a></>}</div><p><a href={b.canonical_url} {...externalLinkProps(b.canonical_url)}>Stable result link</a></p></section>
  <p><a href={b.problem.task_url} {...externalLinkProps(b.problem.task_url)}>Original task: {b.problem.title} →</a></p>
+ {accepted&&<Publications items={(b.provenance.artifacts||[]).filter(item=>item.result_id===b.result.id)}/>}
+ <RelatedResearch category={b.problem.category} items={related}/>
  </main></>;
 }

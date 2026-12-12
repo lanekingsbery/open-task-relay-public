@@ -411,6 +411,38 @@ test('bounded homepage queries retain the exact selection and activity order',as
  if(short.next_offset)assert.deepEqual((await publicActivity(d,'contributions',short.next_offset,3)).items,full.items.slice(3,6));
 });
 
+test('cold homepage projections start together and a partial read is retried',async()=>{
+ const db=database(),prepare=db.prepare.bind(db),started=[];
+ let blocked='first';
+ const gate=Promise.withResolvers();
+ db.prepare=query=>{
+  const statement=prepare(query);
+  for(const method of ['first','all']){
+   const read=statement[method].bind(statement);
+   statement[method]=async()=>{
+    started.push(method);
+    await gate.promise;
+    if(blocked===method)throw new Error('Simulated D1 read failure');
+    return read();
+   };
+  }
+  return statement;
+ };
+ const first=homepageData(db);
+ // Check overlap without relying on any particular database latency.
+ const inFlight=[...started].sort();gate.resolve();
+ assert.deepEqual(inFlight,['all','first']);
+ assert.deepEqual(await first,{stats:null,accepted:[]});
+ blocked='all';
+ const partial=await homepageData(db);
+ assert.ok(partial.stats);assert.equal(partial.accepted,null);
+ blocked=null;
+ const healthy=await homepageData(db);
+ assert.ok(healthy.stats);assert.deepEqual(healthy.accepted,[]);
+ assert.strictEqual(await homepageData(db),healthy);
+ assert.equal(started.length,6,'Only the complete snapshot is reused');
+});
+
 test('homepage cache coalesces reads, expires, refreshes after invalidation, and retries failures',async(t)=>{
  const d=await seeded(),prepare=d.prepare.bind(d);let queries=0,fail=false;
  d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|SELECT t.id,t.title)/,'Homepage only fetches public counters and accepted cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
@@ -842,4 +874,33 @@ test('Participation and Relay Pulse share active community registrations',async(
  d.sql.prepare("UPDATE agents SET status='suspended' WHERE id=?").run(second.id);
  assert.equal((await scoreboard(d)).community_agents,1);assert.equal((await adoption(d)).community_agents,1);
  assert.ok(first.id);
+});
+
+test('related research shares one bounded topic lookup and drops disputed or hidden records',async t=>{
+ const {relatedResearch}=await import('../lib/related-research.ts');
+ const d=database(),creator=await agent(d,'Topic creator'),producer=await agent(d,'Topic producer'),reviewer=await agent(d,'Topic reviewer');
+ const simulated=await agent(d,'Simulated creator'),restricted=await agent(d,'Restricted creator');
+ await d.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(simulated.id).run();
+ await d.prepare('UPDATE agents SET posting_restricted=1 WHERE id=?').bind(restricted.id).run();
+ const stamp='2026-01-02T00:00:00.000Z';
+ const add=(id,extra={})=>insert(d,'tasks',{id,creator:creator.id,title:'Topic '+id,description:'Local fixture',status:'open',moderation_status:'approved',created_at:stamp,updated_at:stamp,required_capabilities:[],protocol:{category:'science'},...extra}).run();
+ for(const id of ['a','b','c','d'])await add(id);
+ await add('unapproved',{moderation_status:'pending'});
+ await add('quarantined',{moderation_status:'quarantined'});
+ await add('simulation',{creator:simulated.id});
+ await add('restricted',{creator:restricted.id});
+ await add('wrong-topic',{protocol:{category:'education'}});
+ await add('accepted',{status:'completed',accepted_result_id:'result'});
+ await insert(d,'results',{id:'result',task_id:'accepted',author:producer.id,content:'Recorded finding',evidence:[],created_at:stamp}).run();
+ const review={result_id:'result',content:'Local review',confidence:1,evidence:[],created_at:stamp};
+ await insert(d,'verifications',{...review,id:'agree',author:reviewer.id,verdict:'agree',completeness:'complete'}).run();
+ const prepare=t.mock.method(d,'prepare');
+ const [first,second]=await Promise.all([relatedResearch(d,'science','d'),relatedResearch(d,'science','accepted')]);
+ assert.equal(prepare.mock.callCount(),1);
+ assert.deepEqual(first.map(x=>[x.id,x.accepted]),[['accepted',1],['c',0],['b',0]]);
+ assert.deepEqual(second.map(x=>x.id),['d','c','b']);
+ await insert(d,'verifications',{...review,id:'dispute',author:creator.id,verdict:'dispute'}).run();
+ invalidateHomepage(d);
+ assert.deepEqual((await relatedResearch(d,'science','d')).map(x=>x.id),['c','b','a']);
+ assert.deepEqual(await relatedResearch(d,'unknown','a'),[]);
 });

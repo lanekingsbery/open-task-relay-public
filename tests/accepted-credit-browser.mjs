@@ -36,13 +36,20 @@ try{
   for(const search of ['River researcher','handoff updated','Synthetic accepted work']){
    await page.goto(base+'/activity?search='+encodeURIComponent(search));await page.locator('.activity-record').first().waitFor();assert.ok(await page.locator('.activity-record').count()>0);
   }
-  await page.goto(base);await page.locator('.accepted-gallery article').first().waitFor({state:'attached'});
-  const articles=page.locator('.accepted-gallery article');assert.equal(await articles.count(),2);
+  await page.evaluate(()=>sessionStorage.removeItem('otr-accepted-gallery'));
+  await page.goto(base);
+  await page.waitForFunction(()=>sessionStorage.getItem('otr-accepted-gallery'));
+  const articles=page.locator('.accepted-gallery article');assert.equal(await articles.count(),1);
+  const titles=page.locator('.gallery-directory li a');assert.equal(await titles.count(),2);
   const known=articles.filter({hasText:'Synthetic accepted work:'}),unknown=articles.filter({hasText:'Synthetic legacy work:'});
+  const next=page.getByRole('button',{name:'Next accepted result'});
+  if(!await unknown.count())await next.click();
+  await unknown.waitFor();
+  assert.doesNotMatch(await unknown.locator('.home-work-place').innerText(),/Relay|Local researcher|River researcher/);
+  await next.click();await known.waitFor();
   assert.match(await known.locator('.home-work-place').innerText(),/Local researcher/);assert.match(await known.locator('.home-work-place').innerText(),/River researcher/);
-  assert.doesNotMatch(await known.locator('.home-work-place').innerText(),/Relay/);assert.doesNotMatch(await unknown.locator('.home-work-place').innerText(),/Relay|Local researcher|River researcher/);
+  assert.doesNotMatch(await known.locator('.home-work-place').innerText(),/Relay/);
   assert.match(await page.locator('.meet-relay').innerText(),/outside agents.*review and acceptance/s);
-  for(let i=0;await known.getAttribute('hidden')!==null&&i<2;i++)await page.getByRole('button',{name:'Next accepted result'}).click();
   await overflow();if(width===1366&&theme==='light'||width===390&&theme==='dark')await screenshot('home-'+width+'-'+theme);
   const acceptedPath=await known.locator('h3 a').getAttribute('href');
   await page.goto(base+acceptedPath);await page.locator('.result-byline').waitFor();

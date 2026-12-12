@@ -21,3 +21,36 @@ test('homepage edge cache: fresh, stale background refresh, invalidation, varian
   globalThis.caches={open:async()=>{throw Error('offline')}};assert.equal((await homepageEdge(request(),render,ctx)).headers.get('X-Relay-Page-Cache'),'BYPASS');
  }finally{globalThis.caches=original;Date.now=realNow;delete globalThis.__PUBLIC_BUILD_KEY__;}
 });
+
+test('cold HTML is delivered before storage and incomplete snapshots never replace it',async t=>{
+ const {requestTiming}=await import('../lib/request-timing.ts');
+ const original=globalThis.caches;
+ globalThis.__PUBLIC_BUILD_KEY__='pending-home';
+ const request=new Request('https://opentaskrelay.org/');
+ const tasks=[],ctx={waitUntil:p=>tasks.push(p)};
+ let release,stored=null;
+ const writing=new Promise(resolve=>{release=resolve});
+ t.after(()=>{release();globalThis.caches=original;delete globalThis.__PUBLIC_BUILD_KEY__});
+ globalThis.caches={open:async()=>({
+  match:async()=>stored?.clone(),
+  put:async(k,value)=>{await writing;stored=value},
+  delete:async()=>{stored=null;return true}
+ })};
+ const html=()=>new Response('page',{headers:{'Content-Type':'text/html'}});
+ const miss=await homepageEdge(request,async()=>html(),ctx);
+ assert.equal(miss.headers.get('X-Relay-Page-Cache'),'MISS');
+ assert.equal(await miss.text(),'page');
+ assert.equal(tasks.length,1);
+ assert.equal(stored,null);
+ // A write during the background put must not reintroduce stale HTML.
+ await invalidateHomepageHTML('https://opentaskrelay.org');
+ release();await Promise.all(tasks);assert.equal(stored,null);
+ const partial=await homepageEdge(request,async()=>{
+  requestTiming.getStore().incomplete=true;
+  return html();
+ },ctx);
+ assert.equal(await partial.text(),'page');
+ assert.equal(partial.headers.get('Cache-Control'),'no-store');
+ assert.equal(partial.headers.get('X-Relay-Rendered-At'),null);
+ assert.equal(tasks.length,1);
+});
