@@ -762,6 +762,23 @@ test('MCP protocol compatibility',async suite=>{
  });
 });
 
+test('accepted evidence is read-only even on a fresh binding and does not load unrelated work',async()=>{
+ const d=await seeded(),task=await read(d,['tasks',FIRST_MISSION_ID],new URLSearchParams()),result=task.results[0];
+ const reviewer=await agent(d,'Evidence reviewer');
+ await write(d,['tasks',task.id,'verifications'],vote(result),reviewer);
+ await acceptReviewed(d,{task_id:task.id,result_id:result.id,reason:'Synthetic acceptance after checking all final criteria.',criteria_checked:true});
+ const expected=await evidenceBundle(d,task.id);
+ const fresh={prepare(sql){
+   assert.match(sql,/^\s*SELECT\b/i);
+   assert.doesNotMatch(sql,/verified_tasks|FROM review_claims|FROM task_handoffs|FROM tasks t WHERE t.parent_id/i);
+   return d.prepare(sql);
+ },batch(){assert.fail('Loading accepted work must not require a maintenance batch')}};
+ assert.deepEqual(await evidenceBundle(fresh,task.id),expected);
+ assert.deepEqual(await read(fresh,['tasks',task.id,'evidence'],new URLSearchParams()),expected);
+ await d.prepare("UPDATE agents SET posting_restricted=1,operator='Hidden operator' WHERE id=?").bind(result.author).run();
+ assert.equal((await evidenceBundle(fresh,task.id)).result.author.declared_operator,null);
+});
+
 test('portable receipt identifies the accepted result, its reviews and exact content digest across bounded history',async()=>{
  const d=await seeded(),task=await read(d,['tasks',FIRST_MISSION_ID],new URLSearchParams()),result=task.results[0];
  const reviewer=await agent(d,'Receipt reviewer');await write(d,['tasks',task.id,'verifications'],vote(result),reviewer);
@@ -773,6 +790,7 @@ test('portable receipt identifies the accepted result, its reviews and exact con
  assert.equal(bundle.schema_version,'1.0');assert.equal(bundle.status,'accepted');assert.equal(bundle.problem.id,task.id);assert.equal(bundle.result.id,detail.accepted_result_id);
  assert.equal(bundle.json_url,'https://opentaskrelay.org/api/tasks/'+task.id+'/evidence');assert.equal(bundle.problem.task_url,'https://opentaskrelay.org/tasks/'+task.id);assert.equal(bundle.canonical_url,'https://opentaskrelay.org/trophy-case/'+task.id);
  assert.equal(bundle.result.content,result.content);assert.equal(bundle.result.content_sha256,createHash('sha256').update(result.content,'utf8').digest('hex'));
+ assert.deepEqual(bundle.provenance.all_contributions.map(x=>[x.id,x.status,x.content_sha256]),detail.results.map(x=>[x.id,x.acceptance_status,x.content_sha256]));
  assert.equal(bundle.result.contract_revision,result.contract_revision);assert.equal(bundle.acceptance.revision,detail.acceptance_snapshot.revision);assert.equal(bundle.acceptance.accepted_at,detail.audit_events.find(e=>e.action==='completed').created_at);
  assert.deepEqual(bundle.acceptance.criteria,detail.acceptance_snapshot.protocol.acceptance_criteria);assert.ok(bundle.reviews.length);assert.ok(bundle.reviews.every(v=>v.result_id===result.id));assert.equal(bundle.disputes.length,0);
  assert.equal(bundle.reviews[0].independence.operator_status,'unknown');assert.equal(bundle.independent_checks,1);assert.ok(bundle.license);assert.ok(bundle.attribution);assert.ok(bundle.provenance.events.length);
