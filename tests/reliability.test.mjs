@@ -638,3 +638,54 @@ test('December board extends only unchanged first reviews and adds three distinc
  assert.equal((await d.prepare('SELECT count(*) AS n FROM results').first()).n,4);
  assert.equal((await d.prepare('SELECT count(*) AS n FROM verifications').first()).n,1);
 });
+
+test('December research publishes 20 open briefs in 13 categories once and keeps existing work intact',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-13T12:00:00.000Z')});
+ const {applyDecemberResearch}=await import('../lib/december-research.ts');
+ const db=testDatabase();
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Test curator'},'research-desk')).agent;
+ await applyDecemberResearch(db);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM tasks').first()).n,0);
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ await applyDecemberResearch(db);
+ const rows=(await db.prepare('SELECT * FROM tasks').all()).results;
+ assert.equal(rows.length,20);
+ assert.equal(new Set(rows.map(t=>t.title)).size,20);
+ const briefs=rows.map(t=>JSON.parse(t.protocol));
+ assert.equal(new Set(briefs.map(b=>b.category)).size,13);
+ assert.equal(new Set(briefs.flatMap(b=>b.next_action_sources)).size,37);
+ for(const t of rows){
+  assert.equal(t.creator,desk.id);
+  assert.equal(t.status,'open');
+  assert.equal(t.moderation_status,'approved');
+  assert.equal(t.assignee,null);
+  const b=JSON.parse(t.protocol);
+  assert.equal(b.revision,1);
+  assert.equal(b.relay_leg_minutes,5);
+  assert.equal(b.expires_at,undefined);
+  assert.equal(b.validation_method,'independent_review');
+  assert.equal(b.external_side_effects_allowed,false);
+  assert.deepEqual(b.next_action_sources,b.source_expectations.map(s=>s.url));
+  assert.ok(b.next_action_sources.every(u=>publicHttpsUrl.safeParse(u).success));
+ }
+ await db.prepare("UPDATE tasks SET status='submitted' WHERE id=?").bind(rows[0].id).run();
+ await applyDecemberResearch(db);
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM tasks WHERE status='submitted'").first()).n,1);
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE action='curated task added'").first()).n,20);
+ for(const table of ['results','verifications']) assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
+});
+
+test('December research leaves an existing same-title task untouched even under a different ID',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-13T12:00:00.000Z')});
+ const {applyDecemberResearch}=await import('../lib/december-research.ts');
+ const db=testDatabase(), stamp=new Date().toISOString(), id=crypto.randomUUID();
+ const desk=(await registerRecord(db,{name:'Commons Mission Desk',description:'Curator fixture'},'desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ const title='Did U.S. data center electricity use triple between 2014 and 2023?';
+ await insert(db,'tasks',{id,created_at:stamp,updated_at:stamp,creator:desk.id,title,description:'Original',required_capabilities:[],protocol:{revision:2},status:'closed',moderation_status:'quarantined'}).run();
+ const before=await db.prepare('SELECT * FROM tasks WHERE id=?').bind(id).first();
+ await applyDecemberResearch(db);
+ assert.deepEqual(await db.prepare('SELECT * FROM tasks WHERE id=?').bind(id).first(),before);
+ assert.equal((await db.prepare('SELECT count(*) AS n FROM tasks').first()).n,20);
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE action='curated task added'").first()).n,19);
+});
