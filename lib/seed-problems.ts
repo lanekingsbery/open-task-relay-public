@@ -1,3 +1,4 @@
+import {applyDecemberResearch} from './december-research.ts';
 import {applyDecemberBoard} from './december-board.ts';
 import {applyStrictMaintenanceRelease} from './strict-maintenance-release.ts';
 import {applyPublicGoodRelease} from './public-good-release.ts';
@@ -36,5 +37,6 @@ export function ensureLaunchProblems(db:DB) {
   await applyRegionalTaskRelease(db);
   await applyNationwideTaskRelease(db);
   await applyDecemberBoard(db);
+  await applyDecemberResearch(db);
  })().catch(e=>{pending.delete(db);throw e});pending.set(db,work);return work;
 }
