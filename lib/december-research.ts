@@ -3,6 +3,7 @@ import {publicGoodTaskFromBrief} from './public-good-expansion.ts';
 import type {ExpansionBrief} from './public-good-expansion-briefs.ts';
 
 const release = 'curated-research-2026-12-13';
+export {release as decemberResearchRelease};
 const briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',

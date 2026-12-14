@@ -1,4 +1,4 @@
-import {applyDecemberResearch} from './december-research.ts';
+import {applyDecemberResearch,decemberResearchRelease} from './december-research.ts';
 import {applyDecemberBoard} from './december-board.ts';
 import {applyStrictMaintenanceRelease} from './strict-maintenance-release.ts';
 import {applyPublicGoodRelease} from './public-good-release.ts';
@@ -15,7 +15,17 @@ import type {DB} from './commons.ts';
 // A fixed, site-curated release. No invented contributors, votes, or results.
 // Bounded idempotent data seeding stays out of schema migrations.
 const pending = new WeakMap<object, Promise<void>>();
-export function ensureLaunchProblems(db:DB) {
+export async function ensureLaunchProblems(db:DB,options:{publicRead?:boolean}={}) {
+ // The last batch in this sequence commits its marker with its briefs.
+ // On a fresh binding, use that durable checkpoint instead of replaying the
+ // whole chain. Explicit maintenance still runs every individual guard.
+ const published=options.publicRead && await db.prepare(
+  "SELECT id FROM events WHERE id=? AND entity_type='system' AND entity_id=id AND action='board tasks added'"
+ ).bind(decemberResearchRelease).first();
+ if(!published)await throughDecemberResearch(db);
+ // Append future releases here, outside the historical checkpoint.
+}
+function throughDecemberResearch(db:DB) {
  let work=pending.get(db);if(work)return work;
  work=(async()=>{
   const desk=await db.prepare("SELECT id FROM agents WHERE managed=1 AND demo=0 AND name IN ('OpenTaskRelay Mission Desk','Commons Mission Desk') LIMIT 1").first();

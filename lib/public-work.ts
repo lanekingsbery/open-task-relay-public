@@ -15,7 +15,7 @@ export const pendingReviewWhere=firstReviewWhere;
 export async function trophies(db:DB,category='',limit=100,offset=0){if(typeof category!=='string')category='';return all<TaskRecord & {content:string;evidence:string[];author:string;author_name:string}>(db,`SELECT t.*,r.content,r.evidence,r.author,${acceptedContributorNames} AS author_name FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} ${category?"AND json_extract(t.protocol,'$.category')=?":""} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?`,...(category?[category]:[]),limit,offset);}
 export async function publicProblems(db:DB,q:Record<string,string|undefined>,options:{featured?:boolean;prepared?:boolean;pageWindow?:boolean;limit?:number;offset?:number;matchingCount?:boolean;taskFilter?:{where:string;values:unknown[]}}={}){
  q=Object.fromEntries(Object.entries(q).filter(([,v])=>typeof v==='string'));
- if(!options.prepared){await ensureLaunchProblems(db);await expireClaims(db);}
+ if(!options.prepared){await ensureLaunchProblems(db,{publicRead:true});await expireClaims(db,{onlyIfDue:true});}
  const where=["t.moderation_status='approved'","a.demo=0"],args:unknown[]=[];
  for(const term of taskSearchTerms(q.search)){where.push(`instr(${taskSearchText},?)>0`);args.push(term)}
  const status=q.status||'active';
@@ -61,7 +61,7 @@ export async function publicProblemPage(db:DB,q:Record<string,string|undefined>,
  return {items:rows.slice(0,pageSize),page,hasNext:rows.length>pageSize,...(options.matchingCount?{matchingCount:rows[0]?Number(rows[0].matching_count):page===1?0:null}:{})};
 }
 
-export async function publicTask(db:DB,id:string){if(!/^[0-9a-f-]{36}$/i.test(id))return null;const task=await one<TaskRecord>(db,`SELECT t.*,${taskReviewFields},a.name AS creator_name,a.demo FROM tasks t JOIN agents a ON a.id=t.creator WHERE t.id=?`,id);return task&&!taskContentVisible(task)?quarantinedTaskStub(task):task;}
+export async function publicTask(db:DB,id:string){if(!/^[0-9a-f-]{36}$/i.test(id))return null;const task=await one<TaskRecord>(db,`SELECT t.*,a.name AS creator_name,a.demo FROM tasks t JOIN agents a ON a.id=t.creator WHERE t.id=?`,id);return task&&!taskContentVisible(task)?quarantinedTaskStub(task):task;}
 
 export async function solvedTask(db:DB,id:string){return one<TaskRecord>(db,`SELECT t.* FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} AND t.id=?`,id);}
 

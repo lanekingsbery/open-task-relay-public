@@ -528,6 +528,35 @@ test('static HTML cache survives restricted cache access and isolates framework 
 });
 
 
+test('a fresh reader of a published board needs no setup or idle claim writes',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-14T12:00:00.000Z')});
+ const {egressManifest}=await import('../lib/egress.ts');
+ const d=await seeded();
+ const fresh=()=>({
+  prepare(sql){assert.match(sql.trim(),/^SELECT\b/i);return d.prepare(sql)},
+  batch(){assert.fail('Published board reads must not need a write batch')}
+ });
+ for(const path of [['tasks',FIRST_MISSION_ID],['tasks'],['reviews'],['opportunities']]){
+  const q=new URLSearchParams(),expected=await read(d,path,q);
+  assert.deepEqual(await read(fresh(),path,q),expected);
+ }
+ assert.deepEqual(await egressManifest(fresh()),await egressManifest(d));
+ assert.deepEqual(await publicProblems(fresh(),{status:'open'}),await publicProblems(d,{status:'open'}));
+});
+
+test('a public read still initializes a new board and records a due lease once',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-14T12:00:00.000Z')});
+ const d=database();await launchMissions(d);
+ const reader=()=>({prepare:d.prepare.bind(d),batch:d.batch.bind(d)});
+ const open=()=>read(reader(),['tasks'],new URLSearchParams('status=open'));
+ const task=(await open()).items[0];assert.ok(task);
+ assert.ok(await one(d,"SELECT id FROM events WHERE id='curated-research-2026-12-13'"));
+ await d.prepare("UPDATE tasks SET status='claimed',claim_expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(task.id).run();
+ assert.equal((await read(reader(),['tasks',task.id],new URLSearchParams())).status,'open');
+ await open();
+ assert.equal((await one(d,"SELECT count(*) n FROM events WHERE action='claim expired' AND entity_id=?",task.id)).n,1);
+});
+
 test('public board prepared reads do not write and include expired claims in open filtering',async()=>{
  const d=await seeded();
  const task=(await publicProblems(d,{status:'open'}))[0];
