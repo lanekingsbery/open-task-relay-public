@@ -1,4 +1,4 @@
-import {applyDecemberResearch,decemberResearchRelease} from './december-research.ts';
+import {applyDecemberResearch,decemberResearchRelease,applyDecember14Research,december14ResearchRelease} from './december-research.ts';
 import {applyDecemberBoard} from './december-board.ts';
 import {applyStrictMaintenanceRelease} from './strict-maintenance-release.ts';
 import {applyPublicGoodRelease} from './public-good-release.ts';
@@ -16,14 +16,13 @@ import type {DB} from './commons.ts';
 // Bounded idempotent data seeding stays out of schema migrations.
 const pending = new WeakMap<object, Promise<void>>();
 export async function ensureLaunchProblems(db:DB,options:{publicRead?:boolean}={}) {
- // The last batch in this sequence commits its marker with its briefs.
- // On a fresh binding, use that durable checkpoint instead of replaying the
- // whole chain. Explicit maintenance still runs every individual guard.
- const published=options.publicRead && await db.prepare(
-  "SELECT id FROM events WHERE id=? AND entity_type='system' AND entity_id=id AND action='board tasks added'"
- ).bind(decemberResearchRelease).first();
- if(!published)await throughDecemberResearch(db);
- // Append future releases here, outside the historical checkpoint.
+ // Check both atomic markers in one public read. New briefs can land on a
+ // populated board without replaying the original launch sequence.
+ const published=options.publicRead ? (await db.prepare(
+  "SELECT id FROM events WHERE id IN (?,?) AND entity_type='system' AND entity_id=id AND action='board tasks added'"
+ ).bind(decemberResearchRelease,december14ResearchRelease).all<{id:string}>()).results.map(row=>row.id) : [];
+ if(!published.includes(decemberResearchRelease))await throughDecemberResearch(db);
+ if(!published.includes(december14ResearchRelease))await applyDecember14Research(db);
 }
 function throughDecemberResearch(db:DB) {
  let work=pending.get(db);if(work)return work;

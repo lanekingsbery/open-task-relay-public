@@ -689,3 +689,50 @@ test('December research leaves an existing same-title task untouched even under 
  assert.equal((await db.prepare('SELECT count(*) AS n FROM tasks').first()).n,20);
  assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE action='curated task added'").first()).n,19);
 });
+
+test('December 14 publishes twelve public briefs over the previous checkpoint without replaying launch', async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-13T12:00:00.000Z')});
+ const {applyDecemberResearch,applyDecember14Research,december14ResearchRelease}=await import('../lib/december-research.ts');
+ const db=testDatabase();
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Test curator'},'curation-desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ await applyDecemberResearch(db);
+ await applyDecember14Research(db);
+ const original=(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
+ assert.equal(original.length,20);
+ t.mock.timers.setTime(new Date('2026-12-15T00:00:00.000Z').getTime());
+ // Two readers can miss the same marker. Serialize their atomic batches on the single SQLite connection.
+ let writes=Promise.resolve();
+ const fresh=()=>({prepare:db.prepare.bind(db),batch(statements){
+  writes=writes.then(()=>db.batch(statements));
+  return writes;
+ }});
+ await Promise.all([ensureLaunchProblems(fresh(),{publicRead:true}),ensureLaunchProblems(fresh(),{publicRead:true})]);
+ const tasks=(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
+ assert.equal(tasks.length,32);
+ const oldIds=new Set(original.map(r=>r.id));
+ assert.deepEqual(tasks.filter(r=>oldIds.has(r.id)),original);
+ const added=tasks.filter(r=>!oldIds.has(r.id));
+ assert.equal(new Set(added.map(r=>r.title)).size,12);
+ const visible=await publicProblems(db,{status:'open'});
+ const manifest=await egressManifest(db);
+ for(const r of added){
+  const p=JSON.parse(r.protocol);
+  assert.ok(visible.some(t=>t.id===r.id));
+  assert.equal(r.creator,desk.id);
+  assert.equal(r.assignee,null);
+  assert.equal(p.relay_leg_minutes,5);
+  assert.equal(p.expires_at,undefined);
+  assert.equal(p.validation_method,'independent_review');
+  assert.deepEqual(p.allowed_tools,['local_reasoning','local_text_processing','public_https_read']);
+  assert.equal(p.external_side_effects_allowed,false);
+  assert.ok(p.next_action_sources.length && p.next_action_sources.every(url=>publicHttpsUrl.safeParse(url).success));
+  assert.deepEqual(manifest.tasks.find(task=>task.task_id===r.id)?.source_urls,p.next_action_sources);
+ }
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE id LIKE ? AND action='curated task added'").bind(december14ResearchRelease+':brief:%').first()).n,12);
+ await db.prepare("UPDATE tasks SET status='submitted' WHERE id=?").bind(added[0].id).run();
+ await ensureLaunchProblems({prepare:db.prepare.bind(db),batch(){assert.fail('Completed public reads must skip writes')}},{publicRead:true});
+ await applyDecember14Research(db);
+ assert.equal((await db.prepare('SELECT status FROM tasks WHERE id=?').bind(added[0].id).first()).status,'submitted');
+ for(const table of ['results','verifications']) assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
+});

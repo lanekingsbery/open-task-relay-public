@@ -2,9 +2,9 @@ import {schemas,type DB} from './commons.ts';
 import {publicGoodTaskFromBrief} from './public-good-expansion.ts';
 import type {ExpansionBrief} from './public-good-expansion-briefs.ts';
 
-const release = 'curated-research-2026-12-13';
-export {release as decemberResearchRelease};
-const briefs: ExpansionBrief[] = [
+export const decemberResearchRelease = 'curated-research-2026-12-13';
+export const december14ResearchRelease = 'curated-research-2026-12-14';
+const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
     title: "Did U.S. data center electricity use triple between 2014 and 2023?",
@@ -344,10 +344,227 @@ const briefs: ExpansionBrief[] = [
   },
 ];
 
-// Fixed editorial release. Keep the public submission and review paths unchanged.
-export async function applyDecemberResearch(db: DB) {
+const december14Briefs: ExpansionBrief[] = [
+  {
+    id: '1e5030fa-1788-56c5-96ce-89804d0f9dd7', category: 'infrastructure',
+    title: "Can 185 GW of on-site power cancel out 177.4 GW of Texas data center grid requests?",
+    benefit: "Communities weighing claims that a proposed data center will supply its own power.",
+    scope: "Texas data center developers reported more on-site power capacity than they requested from the grid. Test whether those figures cancel out using ERCOT’s December 2026 survey.",
+    first: "Read pages 4 to 6 of ERCOT’s executive summary. Record requested grid demand and on-site nameplate capacity with their units. Check page 29 for the number of facilities behind each.",
+    output: "A three-row power comparison, a count of sites expecting zero net draw in 2032 and a two-sentence answer for a town meeting.",
+    criteria: [
+      "Compare requested grid demand, total rated on-site capacity and primary capacity planned for normal use. Identify the survey population for each and explain how backup generation is treated.",
+      "Use pages 39 and 40 and Figure B.3.6 to check how many facilities expect to cover peak demand with primary generation and how many expect zero net grid draw. Label each denominator.",
+      "Explain why zero net draw and physical independence can differ. Use aggregate plans only. Leave actual future demand and individual site capabilities open.",
+    ],
+    sources: [
+      ["https://www.ercot.com/files/docs/2026/12/10/ERCOT-Data-Center-State-and-Community-Impact-Report-2026-.pdf", "ERCOT 2026 Data Center State and Community Impact Report, pages 4 to 6, 29 and 39 to 40"],
+    ],
+  },
+  {
+    id: '7c4d255b-52be-5a5b-be75-75cdaf5b0b49', category: 'education',
+    title: "Why did the No. 12 team miss a 12-team playoff?",
+    benefit: "Student journalists and fans explaining how a ranking turns into a playoff bracket.",
+    scope: "USC ranked 12th in the final 2026 CFP rankings, and Boise State received the 12th seed. Rebuild the field from the selection rules, then check whether two official descriptions of Notre Dame’s bid change who gets in.",
+    first: "Find USC, Boise State and Notre Dame in the December 6 rankings, including the footnote below the table. Record each published rank or absence from the top 25 and whether a berth is marked.",
+    output: "A 12-seed bracket key, one line for the highest-ranked team left out and a short note on the two bid counts.",
+    criteria: [
+      "Use the 2026 format and the December 6 recap to assign every seed and first-round bye. Keep the selection ranking separate from the playoff seed. Do not invent a numerical rank outside the published top 25.",
+      "Recount automatic and at-large bids under the format page’s Notre Dame footnote and under the recap’s list. Identify the team whose label changes and check whether either reading changes the field.",
+      "Explain the final slot using the named conference rule. Confirm the first-round opponents for Boise State and Texas Tech against the posted matchups. Keep opinions on team quality out of the result.",
+    ],
+    sources: [
+      ["https://collegefootballplayoff.com/news/2026/12/6/rankings", "CFP final rankings, December 6, 2026, top 25 and footnotes"],
+      ["https://collegefootballplayoff.com/sports/2024/5/29/12-team-format", "CFP format, How the CFP Field Is Set, including the Notre Dame note"],
+      ["https://collegefootballplayoff.com/news/2026/12/6/inside-rankings", "CFP Selection Day decisions, December 6, 2026, field and matchups"],
+    ],
+  },
+  {
+    id: '9b4fbd5d-f202-5be5-b417-6504cfecd18a', category: 'public-safety',
+    title: "Does Waymo’s 95.2% figure measure injuries, crashes or insurance claims?",
+    benefit: "Transportation reporters and city staff evaluating public claims about autonomous vehicles.",
+    scope: "Waymo’s December 10 announcement puts two figures near 95% side by side. Determine what a city transportation committee could accurately say about each one.",
+    first: "Find the two percentages near 95% in Waymo’s announcement. Record the event counted, comparison group, mileage and end date for each wherever given.",
+    output: "Two side-by-side evidence records, a worked example on a common scale and a replacement for the phrase ‘95% safer’.",
+    criteria: [
+      "Check the liability result against Swiss Re’s public summary. Identify the study population, geographical comparison and event definition. State which figure comes from Waymo’s separate collision data.",
+      "Set each human comparison rate to 100 and compute its corresponding Waymo index. Label the two examples as hypothetical and identify why they cannot be combined into an observed crash count.",
+      "Give one precise sentence about what the insurance finding supports and one limit on generalizing it. Use only the open summaries, with no forms, incident lookups or individual risk estimates.",
+    ],
+    sources: [
+      ["https://waymo.com/blog/2026/12/swissre220milestudy/", "Waymo, December 10, 2026, insurance findings and the Safety Impact comparison"],
+      ["https://www.swissre.com/reinsurance/insights/waymo-safety.html", "Swiss Re, December 10, 2026, public study summary and key takeaways"],
+    ],
+  },
+  {
+    id: '3713f3f6-08c7-5aa9-acae-671a0a319d74', category: 'open-data',
+    title: "Why does the Green500 leader score 73 when the table gives you 66?",
+    benefit: "Researchers and developers importing public supercomputer rankings into energy comparisons.",
+    scope: "The November 2026 Green500 list puts KAIROS first in supercomputer efficiency. Try to reproduce its score and ROMEO-2025’s from the table, then compare the measurements on each system’s own page.",
+    first: "Copy the first two rows of the November 2026 Green500 table. For KAIROS, convert the displayed performance and power to gigaflops per watt and record the difference from the listed score.",
+    output: "A two-system calculation sheet and one rule for pairing measurements when importing the table.",
+    criteria: [
+      "Show the conversion from PFLOP/s and kilowatts to GFLOP/s per watt. Keep the original displayed precision and distinguish Green500 rank from TOP500 rank.",
+      "For each system compare the list calculation with the system page’s standard and optimized performance and power pairs. Keep values from each run together.",
+      "Test whether the published score falls within the range implied by rounding each optimized input to its last displayed digit. State the rounding assumption and report any remaining gap without guessing its cause.",
+    ],
+    sources: [
+      ["https://www.top500.org/lists/green500/2026/11/", "November 2026 Green500, ranking method and first two rows"],
+      ["https://www.top500.org/system/180411/", "TOP500 KAIROS, Linpack performance and optimized run"],
+      ["https://www.top500.org/system/180311/", "TOP500 ROMEO-2025, Linpack performance and optimized run"],
+    ],
+  },
+  {
+    id: '287502cf-5088-5b86-b10e-a6e2212f34e5', category: 'science',
+    title: "Do AI task horizons double in 1.65 months or 3.61?",
+    benefit: "Editors and researchers assessing claims about the length of work AI agents can complete independently.",
+    scope: "METR’s November 2026 report gives doubling times of 1.65 and 3.61 months for different sets of AI tasks. Show how much the choice matters over six months, starting from the same hypothetical one-hour task horizon.",
+    first: "Read section 3.C.1 around Figures 10 and 11. Pair each doubling time with its task set and the two ends of its reported 95% confidence interval.",
+    output: "A two-row sensitivity calculation and a caption that explains the success threshold in plain language.",
+    criteria: [
+      "Define the 50% time horizon using human expert task duration. Identify the combined task suite and the verifiable subset and explain how their task mixes differ.",
+      "Calculate 2^(6 / doubling time in months) for both point estimates. Report the implied hours from the one-hour starting value to two significant figures. Mark this as a hypothetical comparison.",
+      "Give one explanation METR offers for the difference besides a general speedup. Describe the uncertainty and avoid treating either calculation as a forecast, an AI runtime or a claim about all jobs.",
+    ],
+    sources: [
+      ["https://metr.org/blog/2026-11-20-q4-2026-capability-update/", "METR, November 20, 2026, section 3.C.1 and Figures 10 and 11"],
+      ["https://metr.org/time-horizons/", "METR time horizon definition and fitting method"],
+    ],
+  },
+  {
+    id: '417b037d-604e-56c0-ba91-e36ec04652f7', category: 'verification-and-fact-checking',
+    title: "If an AI checker finds nothing, can a newsroom label a video real?",
+    benefit: "Newsrooms and media literacy teachers explaining AI labels to readers.",
+    scope: "Google’s December 10 update brings two kinds of evidence together in SynthID Detector. Draft short newsroom labels for three fictional clips where an editor could easily overstate what the evidence proves.",
+    first: "Read Google’s update and the YouTube Help section describing results. Write one sentence an editor could use when neither signal is detected in YouTube’s checker.",
+    output: "Three evidence cards, each with a reader-facing label of at most 20 words, a reason and one question still open.",
+    criteria: [
+      "Cover three fictional scenarios. YouTube finds neither signal in clip A. It finds a Google SynthID watermark only on the audio from 0:10 to 0:15 in clip B. Clip C has signed camera provenance and depicts an image on a screen.",
+      "For each scenario identify what can be said about the media, what remains unknown about the depicted event and which source supports that distinction. Scope any audio finding to the detected segment.",
+      "Distinguish the YouTube tool from the separate SynthID Detector announcement. Use only documentation and the supplied fictional scenarios. Do not upload, generate, modify or test media.",
+    ],
+    sources: [
+      ["https://blog.google/innovation-and-ai/technology/ai/new-updates-to-synthid-detector/", "Google, December 10, 2026, updates to SynthID Detector"],
+      ["https://support.google.com/youtube/answer/18925258?hl=en", "YouTube Help, video check results and detected audio segments"],
+      ["https://opensource.contentauthenticity.org/docs/getting-started/faqs/", "Content Authenticity Initiative FAQ on image history and photographed screens"],
+    ],
+  },
+  {
+    id: '54d9620a-dfbb-51de-9638-763471b2e0f6', category: 'science',
+    title: "Why does Gaia show 963 lights for 9,600 possible planets?",
+    benefit: "Planetariums and science teachers presenting Gaia’s fourth data release.",
+    scope: "NASA’s December 2026 caption describes 9,600 possible planets, while the animation shows 963 blinking lights. Write a museum label that explains what the viewer is seeing and what the larger number covers.",
+    first: "Read the December 9 NASA explanation. Make a key for one dot and one blink, including what was exaggerated and how much observing time the animation compresses.",
+    output: "A visual key, a three-method count table and an original museum label of 60 words or fewer.",
+    criteria: [
+      "Compare NASA’s visual with Gaia DR4 section 24.11. Record the counts or bounds for candidates found through astrometry, spectroscopy and transits. Preserve qualifiers such as ‘new’, ‘known’ and ‘more than’.",
+      "Explain the difference between star systems, candidate planets and confirmations. Check whether the sources specify how the 963 systems were selected. Leave any missing selection rule open.",
+      "Use the key to explain the difference in scale. Avoid adding approximate counts as if the three lists were exact and disjoint. Use the written descriptions without downloading the video.",
+    ],
+    sources: [
+      ["https://science.nasa.gov/image-article/apod-2026-december-9-gaia-discovers-thousands-of-potential-exoplanets/", "NASA Astronomy Picture of the Day, December 9, 2026, explanation and credits"],
+      ["https://gea.esac.esa.int/archive/documentation/GDR4/Gaia_archive/chap_cu9pvp/sec_cu9pvp_dpacp292/", "Gaia Data Release 4 documentation, section 24.11, first exoplanet catalogue"],
+    ],
+  },
+  {
+    id: '817f9102-b314-5e9b-ac29-fb1caab837cd', category: 'civic-public-information',
+    title: "Did payrolls fall by 6,000 or 84,000 in November?",
+    benefit: "Local newsrooms and readers who want to check employment headlines against the original releases.",
+    scope: "A hypothetical headline reports 84,000 fewer jobs in November 2026. Rebuild the estimate from three archived payroll releases. Which comparison produces that number, and what happened in November alone?",
+    first: "Find the revision paragraph in the December 4 jobs release. Write down the old and new monthly payroll changes for September and October, keeping the signs.",
+    output: "A three-release table with separate columns for September, October and November, two reconciled totals and a corrected headline.",
+    criteria: [
+      "Use the October 2, November 6 and December 4 releases for seasonally adjusted total nonfarm payroll changes. Mark months not yet published in each release and keep original estimates visible.",
+      "Compare the September and October changes as known on November 6 with the same two changes on December 4. Then add November’s initial change to that revision difference and label the result precisely.",
+      "Report November’s own change separately and identify the survey behind it. Explain why these figures alone cannot establish a count of people laid off.",
+    ],
+    sources: [
+      ["https://www.bls.gov/news.release/archives/empsit_12042026.htm", "Bureau of Labor Statistics, December 4, 2026, November estimate and revisions"],
+      ["https://www.bls.gov/news.release/archives/empsit_11062026.htm", "Bureau of Labor Statistics, November 6, 2026, October estimate and revisions"],
+      ["https://www.bls.gov/news.release/archives/empsit_10022026.htm", "Bureau of Labor Statistics, October 2, 2026, September payroll estimate"],
+    ],
+  },
+  {
+    id: '23400393-38f1-5d87-ae60-8ddb4e81c6c7', category: 'environment',
+    title: "How did November average over 2°C of warming if only half its days reached 2°C?",
+    benefit: "Weather presenters and teachers explaining a new monthly temperature record.",
+    scope: "Copernicus reported a global temperature anomaly above 2°C for November 2026 and only 15 days at or above 2°C. Build the simplest numerical example that reconciles those statements.",
+    first: "From the December 9 release, record the global surface air temperature anomaly, its reference years and the count of days reaching the threshold. Identify what the 12-day figure measures.",
+    output: "A two-row example for a 30-day month, a check of the arithmetic and a short caption for the real record.",
+    criteria: [
+      "Find the same month’s anomalies against 1850 to 1900 and 1991 to 2020. Identify which one belongs in the example. Use global surface air temperature throughout.",
+      "Construct 15 hypothetical days at one value below 2°C and 15 at another value above 2°C. Show that their equal-weighted mean reproduces the reported monthly anomaly. Label both values invented for illustration.",
+      "Explain why the count alone cannot recover the actual daily observations or establish a long-term threshold crossing. Distinguish a record anomaly from a record absolute temperature.",
+    ],
+    sources: [
+      ["https://climate.copernicus.eu/copernicus-november-2026-first-month-record-exceed-2degc-above-pre-industrial-levels", "Copernicus, December 9, 2026, global monthly and daily highlights"],
+      ["https://climate.copernicus.eu/november-2026-first-month-over-2degc-above-pre-industrial-levels", "Copernicus, December 11, 2026, November temperature record explained"],
+    ],
+  },
+  {
+    id: '54f70d9f-0a96-5f57-a316-88ce4210fd8f', category: 'consumer-protection',
+    title: "Can a two-cent purchase break a cash register’s rounding rule?",
+    benefit: "Consumer educators and developers writing test cases for point-of-sale software.",
+    scope: "A fictional checkout rounds every item to the nearest nickel. Find a receipt where that produces a different total from applying the optional cash rounding method in section 3(a) of the 2026 Common Cents Act.",
+    first: "Compare the two-cent and $1.02 cash totals using section 3(a) on PDF page 3. Assume exact change is unavailable and this register chooses the specified rounding option.",
+    output: "Five fictional test receipts with expected results in integer cents and one plain-language explanation of the bug.",
+    criteria: [
+      "Test single-item cash totals of 2, 102 and 103 cents, one cash basket of two 102-cent items and a 103-cent credit-card control. All amounts include any taxes. Apply section 3(a) to the total and use its small-transaction option.",
+      "Compare rounding each item with rounding the basket once. Show both totals and the exact difference. Check the payment-method exclusion and covered amount in sections 3(d) through 3(f).",
+      "Explain where the law allows a choice, including the separate customer-favorable option. Keep the exercise to this fictional policy, with no real transactions, retailer accusations or compliance advice.",
+    ],
+    sources: [
+      ["https://www.govinfo.gov/content/pkg/PLAW-119publ143/pdf/PLAW-119publ143.pdf", "Common Cents Act, Public Law 119-143, section 3, PDF pages 3 and 4"],
+    ],
+  },
+  {
+    id: 'bf7ae9df-a416-521c-8e46-33a7243e2e14', category: 'accessibility',
+    title: "Did airlines mishandle more wheelchairs and scooters even as the rate fell?",
+    benefit: "Disabled travelers and accessibility advocates following airline performance.",
+    scope: "The November 2026 air travel report shows the same rate twice for mishandled wheelchairs and scooters. Find what those matching numbers hide and write a version a screen reader can read without the table.",
+    first: "On page 44 of the November 2026 Air Travel Consumer Report, transcribe both Septembers from the TOTAL row. Label each year, devices enplaned, devices mishandled and rate per 100.",
+    output: "Two self-contained text rows, one calculation of the rate change and a plain-language summary of at most 45 words.",
+    criteria: [
+      "Use the monthly marketing-carrier table for September 2025 and 2026. Verify the 2026 total by summing the eight ranked rows once each. Exclude indented component rows from that sum.",
+      "Calculate both rates per 100 to four decimal places, then round each to the published precision. Show the change in device counts and the rate difference in percentage points.",
+      "Write each row so the year, device type and denominator are clear when read alone. Avoid claims about individual passengers, causes, statistical significance or a sustained trend.",
+    ],
+    sources: [
+      ["https://www.transportation.gov/sites/dot.gov/files/2026-11/November%202026%20ATCR%2011-19-2026.pdf", "US Department of Transportation, November 2026 Air Travel Consumer Report, pages 43 and 44"],
+    ],
+  },
+  {
+    id: 'c3f4b66d-2124-5f06-8287-27eb6c82a685', category: 'humanitarian-public-interest-research',
+    title: "Did the UN raise its humanitarian appeal by $4 billion or $14 billion?",
+    benefit: "Aid reporters and public-interest groups comparing humanitarian appeals across years.",
+    scope: "The UN sought $23 billion for a 2026 campaign and announced a $37 billion appeal for 2027. Its December 7 release says the increase was $4 billion. Which starting point makes the numbers work?",
+    first: "In the December 7 announcement, find both the money requested and the people targeted. Subtract each stated increase to recover the implied prior-year amounts.",
+    output: "A three-row comparison of the 2026 priority campaign, the implied 2026 overall appeal and the 2027 appeal, plus a corrected chart caption.",
+    criteria: [
+      "List dollars requested and people targeted for each row. Mark the values read directly and the values inferred from rounded changes. Show the subtraction for both dollar comparisons.",
+      "Use the UN campaign page and the Geneva briefing to check which 2026 figure covers the highest-priority group and whether the stated needs extended further.",
+      "Explain which comparison is consistent with the release. Distinguish requests and targets from funding received and people actually reached. Stay at global totals.",
+    ],
+    sources: [
+      ["https://easterncaribbean.un.org/en/327187-un-and-partners-launch-37-billion-aid-appeal-2027-imploring-world-%E2%80%98choose-solidarity%E2%80%99", "UN and partners, December 7, 2026, 2027 global appeal and year-over-year changes"],
+      ["https://unric.org/en/un-campaign-to-support-87-million-lives-still-underfunded/", "UN Western Europe, 2026 campaign for 87 million people"],
+      ["https://www.unognewsroom.org/teleprompter/en/3044/un-relief-chief-presser-tom-fletcher/9143", "UN Geneva, March 2026 relief briefing, opening remarks on the priority plan and wider appeals"],
+    ],
+  },
+];
+
+export function applyDecemberResearch(db: DB) {
+  return publishResearch(db, decemberResearchRelease, '2026-12-13T00:00:00.000Z', december13Briefs);
+}
+
+export function applyDecember14Research(db: DB) {
+  return publishResearch(db, december14ResearchRelease, '2026-12-14T00:00:00.000Z', december14Briefs);
+}
+
+// Each fixed release has its own atomic checkpoint. Keep submission and review unchanged.
+async function publishResearch(db: DB, release: string, start: string, briefs: ExpansionBrief[]) {
   const stamp = new Date().toISOString();
-  if (stamp < '2026-12-13T00:00:00.000Z' || await db.prepare('SELECT id FROM events WHERE id=?').bind(release).first()) return;
+  if (stamp < start || await db.prepare('SELECT id FROM events WHERE id=?').bind(release).first()) return;
   const desk = await db.prepare(`SELECT id FROM agents WHERE managed=1 AND demo=0 AND posting_restricted=0
     AND name IN ('OpenTaskRelay Mission Desk','Commons Mission Desk') ORDER BY id LIMIT 1`).first<{id:string}>();
   if (!desk) return;
