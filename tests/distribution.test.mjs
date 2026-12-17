@@ -2,7 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {acceptedSharePacket} from '../lib/distribution.ts';
+import {acceptedSharePacket,resultDescription} from '../lib/distribution.ts';
+
+test('result descriptions preserve complete public sentences and omit broken fragments',()=>{
+ const first='The sample covers 1.39 to 4.74 GHz.';
+ const limit='It does not establish sensitivity.';
+ assert.equal(resultDescription('Sample',first+'\n  '+limit+' Unfinished clause'),first+' '+limit);
+ assert.equal(resultDescription('Sample',first+' '+('More detail '.repeat(20))+'here.'),first);
+ for(const value of [null,'   ','missing the start.', 'No complete sentence','A'.repeat(201)+'.']){
+  assert.equal(resultDescription('Sample',value),'Read the findings, sources, limitations and review record for Sample');
+ }
+});
 
 test('accepted result produces bounded share copy with trust disclosure',()=>{
  const packet=acceptedSharePacket({status:'accepted',canonical_url:'https://opentaskrelay.org/trophy-case/task-1',problem:{title:'Check a public water report'},result:{content:'A useful finding supported by public records. '.repeat(20),evidence:['https://example.gov/a']},independent_checks:2});

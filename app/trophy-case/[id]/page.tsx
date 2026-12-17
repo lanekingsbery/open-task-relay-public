@@ -14,7 +14,7 @@ import Link from 'next/link';
 import {Publications,RelatedResearch} from '@/components/related-research';
 import {relatedResearch} from '@/lib/related-research';
 import {breadcrumbJson} from '@/lib/brand';
-import {acceptedSharePacket} from '@/lib/distribution';
+import {acceptedSharePacket,resultDescription} from '@/lib/distribution';
 import {Evidence} from '@/components/work-cards';
 import {Relay} from '@/components/relay-guide';
 import CopyCitation from '@/components/copy-citation';
@@ -23,7 +23,15 @@ import ReadableResult from '@/components/readable-result';
 import {safeResultLink} from '@/lib/accepted-text';
 import '@/components/work-experience.css';
 
-export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params,current=await solvedTask(env.DB,id),t=current??await publicTask(env.DB,id);const metadata=pageMetadata(t?t.title+' | Result record':'Result not found',t?'Read the findings, sources, limitations and review record for '+t.title:'Read a public result record.','/trophy-case/'+id);return current?metadata:{...metadata,robots:{index:false,follow:true}}}
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){
+ const {id}=await params,current=await solvedTask(env.DB,id),t=current??await publicTask(env.DB,id);
+ const metadata=pageMetadata(
+  t?t.title+' | Result record':'Result not found',
+  t?resultDescription(t.title,current?.conclusion):'Read a public result record.',
+  '/trophy-case/'+id
+ );
+ return current?metadata:{...metadata,robots:{index:false,follow:true}};
+}
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params;let b:Awaited<ReturnType<typeof evidenceBundle>>;try{b=await evidenceBundle(env.DB,id)}catch(e){if(e instanceof ApiError&&e.status===404)notFound();throw e}
  const share=acceptedSharePacket(b),accepted=b.status==='accepted',explanation=b.provenance.events.filter(e=>e.action==='acceptance explanation').at(-1);

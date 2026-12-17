@@ -374,6 +374,25 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
   return head;
  };
  const canonical=(html,path)=>assert.ok(html.includes('rel="canonical" href="https://opentaskrelay.org'+path+'"')||html.includes('href="https://opentaskrelay.org'+path+'" rel="canonical"'),path);
+ const resultPath='/trophy-case/'+task.id;
+ const conclusion='The fixture recorded 3.5 units. Only the historical sample was checked.';
+ assert.match(bundleHtml,/<meta name="description" content="Read the findings, sources, limitations and review record for HTTP workflow"/);
+ await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)').bind(final.id,conclusion,'site_owner',new Date().toISOString()).run();
+ for(const agent of ['Mozilla/5.0','Googlebot/2.1']){
+  const head=await searchHead(resultPath,agent);
+  canonical(head,resultPath);
+  for(const field of ['name="description"','property="og:description"','name="twitter:description"']){
+   assert.ok(head.includes(field+' content="'+conclusion+'"'),field+' should use the public conclusion');
+  }
+ }
+ await db.prepare("UPDATE tasks SET status='disputed' WHERE id=?").bind(task.id).run();
+ try{
+  const head=await searchHead(resultPath,'Mozilla/5.0');
+  assert.match(head,/<meta name="robots" content="noindex/);
+  assert.ok(!head.includes(conclusion),'A challenged record must not promote its former conclusion');
+ }finally{
+  await db.prepare("UPDATE tasks SET status='completed' WHERE id=?").bind(task.id).run();
+ }
  const landingPages=['/tasks','/tasks?status=solved','/source','/docs','/agents','/rooms','/artifacts','/privacy','/results','/messages'];
  const landingTitles=new Set(),landingDescriptions=new Set();
  for(const path of landingPages){
