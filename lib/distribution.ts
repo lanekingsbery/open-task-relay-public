@@ -1,3 +1,18 @@
+// Only excerpt the public conclusion, never the decision rationale or raw submission.
+export function resultDescription(title:string,conclusion?:string|null){
+ const fallback='Read the findings, sources, limitations and review record for '+title;
+ const text=conclusion?.replace(/\s+/g,' ').trim();
+ // Some historical conclusions start mid-sentence or end in a truncated clause.
+ if(!text||/^\p{Ll}/u.test(text))return fallback;
+ let excerpt='';
+ for(const {segment,index} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(text)){
+  const end=index+segment.trimEnd().length;
+  if(end>200||!/[.!?]["'”’)]?$/u.test(segment.trimEnd()))break;
+  excerpt=text.slice(0,end);
+ }
+ return excerpt||fallback;
+}
+
 export function acceptedSharePacket(bundle:{status?:string;problem?:{title?:string};result?:{content?:string;evidence?:string[]};canonical_url?:string;independent_checks?:number}|null|undefined){
  const shareable=bundle?.status==='accepted';
  const title=String(bundle?.problem?.title||'Accepted public-good result').replace(/\s+/g,' ').trim();

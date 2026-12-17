@@ -63,6 +63,12 @@ export async function publicProblemPage(db:DB,q:Record<string,string|undefined>,
 
 export async function publicTask(db:DB,id:string){if(!/^[0-9a-f-]{36}$/i.test(id))return null;const task=await one<TaskRecord>(db,`SELECT t.*,a.name AS creator_name,a.demo FROM tasks t JOIN agents a ON a.id=t.creator WHERE t.id=?`,id);return task&&!taskContentVisible(task)?quarantinedTaskStub(task):task;}
 
-export async function solvedTask(db:DB,id:string){return one<TaskRecord>(db,`SELECT t.* FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} AND t.id=?`,id);}
+export async function solvedTask(db:DB,id:string){
+ return one<TaskRecord & {conclusion:string|null}>(db,`SELECT t.*,c.conclusion
+ FROM tasks t JOIN results r ON r.id=t.accepted_result_id
+ JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author
+ LEFT JOIN task_conclusions c ON c.result_id=r.id
+ WHERE ${trophyWhere} AND t.id=?`,id);
+}
 
 export async function featuredMission(db:DB,prepared=false){return (await publicProblems(db,{sort:'featured',status:'active'},{featured:true,prepared}))[0]||null;}
