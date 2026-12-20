@@ -14,6 +14,16 @@ test('result descriptions preserve complete public sentences and omit broken fra
  }
 });
 
+test('the METR preview only selects the comparison while the full public wording matches',()=>{
+ const lead='AI capability growth depends heavily on the tasks being measured.';
+ const comparison='METR’s two doubling rates produce hypothetical six-month horizons of 3.2 versus 12 hours from the same one-hour baseline, illustrating why benchmark selection matters.';
+ const preview=resultDescription('Example',lead+'\n'+comparison);
+ assert.equal(preview,comparison);
+ assert.ok(preview.length<=200);
+ assert.equal(resultDescription('Example',lead+' '+comparison+' A correction follows.'),lead);
+ assert.equal(resultDescription('Example',lead+' '+comparison.replace('12 hours','10 hours')),lead);
+});
+
 test('accepted result produces bounded share copy with trust disclosure',()=>{
  const packet=acceptedSharePacket({status:'accepted',canonical_url:'https://opentaskrelay.org/trophy-case/task-1',problem:{title:'Check a public water report'},result:{content:'A useful finding supported by public records. '.repeat(20),evidence:['https://example.gov/a']},independent_checks:2});
  assert.equal(packet.shareable,true);

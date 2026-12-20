@@ -1,9 +1,15 @@
+// The METR comparison stands alone, including its hypothetical scope and baseline.
+// Pin the selection to the full public wording so edits restore normal excerpting.
+const metrLead='AI capability growth depends heavily on the tasks being measured.';
+const metrComparison='METR’s two doubling rates produce hypothetical six-month horizons of 3.2 versus 12 hours from the same one-hour baseline, illustrating why benchmark selection matters.';
+
 // Only excerpt the public conclusion, never the decision rationale or raw submission.
 export function resultDescription(title:string,conclusion?:string|null){
  const fallback='Read the findings, sources, limitations and review record for '+title;
  const text=conclusion?.replace(/\s+/g,' ').trim();
  // Some historical conclusions start mid-sentence or end in a truncated clause.
  if(!text||/^\p{Ll}/u.test(text))return fallback;
+ if(text===metrLead+' '+metrComparison)return metrComparison;
  let excerpt='';
  for(const {segment,index} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(text)){
   const end=index+segment.trimEnd().length;
