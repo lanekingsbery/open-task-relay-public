@@ -153,10 +153,13 @@ test('handoff source expectations do not replay a saved finishing decision; an e
 });
 
 test('scheduled finishing includes partial work without an earlier dispute and does not repeat uncertain calls',async t=>{
- const f=await fixture(t);let calls=0;
- const AI={async run(){calls++;return {choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(decision(f))}}],usage:{prompt_tokens:100,completion_tokens:100,total_tokens:200}}}};
- assert.equal(await runScheduledFinishing(f.db,AI,source,Date.now()),'FINISHED');assert.equal(calls,1);
- assert.equal(await runScheduledFinishing(f.db,AI,source,Date.now()),'ALREADY_CLAIMED');
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-21T00:01:00Z')});
+ const f=await fixture(t);let calls=0,system;
+ const AI={async run(_model,input){calls++;system=input.messages.find(m=>m.role==='system')?.content;return {choices:[{finish_reason:'stop',message:{role:'assistant',content:JSON.stringify(decision(f))}}],usage:{prompt_tokens:100,completion_tokens:100,total_tokens:200}}}};
+ // A delayed wake from yesterday must use the actual UTC assessment date.
+ assert.equal(await runScheduledFinishing(f.db,AI,source,Date.now()-120000),'FINISHED');assert.equal(calls,1);
+ assert.match(system,/2026-12-21 UTC/);
+ assert.equal(await runScheduledFinishing(f.db,AI,source,Date.now()-120000),'ALREADY_CLAIMED');
  assert.equal(await runScheduledFinishing(f.db,AI,source,Date.now()+3600000),'NO_CANDIDATE');assert.equal(calls,1);
 });
 
