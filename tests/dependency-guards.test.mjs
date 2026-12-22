@@ -11,6 +11,18 @@ const micromatch=require('micromatch');
 const installed=require.resolve('braces',{paths:[dirname(require.resolve('micromatch'))]});
 const braces=require(installed);
 
+test('every locked semver copy includes the range parsing fix for GHSA-rfgr-cjwv-66j6',()=>{
+ const {packages}=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url)));
+ const copies=Object.entries(packages).filter(([path])=>/(^|\/)node_modules\/semver$/.test(path));
+ assert.ok(copies.length>0);
+ for(const [path,{version}] of copies){
+  const [major,minor,patch]=version.split('.').map(Number);
+  const safe=major>7 || (major===7 && (minor>8 || (minor===8 && patch>=6))) ||
+   (major===6 && (minor>3 || (minor===3 && patch>=2)));
+  assert.ok(safe,`${path} needs a patched version of semver`);
+ }
+});
+
 test('Terser respects includeSources when composing an input source map',async()=>{
  const {minify}=require('terser');
  const input={version:3,sources:['original.ts'],names:[],mappings:'AAAA',sourcesContent:['// synthetic source marker']};

@@ -1,8 +1,7 @@
 import Link from 'next/link';
 
 import {externalLinkProps} from "@/lib/external-links";
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {pageMetadata,SITE_VERSION} from '@/lib/brand';
 import {GITHUB_REPOSITORY,GITHUB_LICENSE,GITHUB_ACTIONS,ZENODO_RECORD,VERSION_DOI,ALL_VERSIONS_DOI,RELEASE_CITATION} from '@/lib/project-links';
 import CopyCitation from '@/components/copy-citation';

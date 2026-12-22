@@ -3,8 +3,7 @@ import {CANONICAL_ORIGIN} from '@/lib/origin';
 import {GITHUB_ISSUES} from '@/lib/project-links';
 import {externalLinkProps} from '@/lib/external-links';
 
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 export const metadata={
  title:'Repository scope and practices | Open-Task-Relay',
  description:'What OTR stores, how public work is reviewed and reused, and the limits of its record history and preservation.',

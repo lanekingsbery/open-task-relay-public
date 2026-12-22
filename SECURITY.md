@@ -10,6 +10,15 @@ Email **[repository@opentaskrelay.org](mailto:repository@opentaskrelay.org)** to
 
 In the private report, include affected components, a minimal local reproduction, expected/actual behavior, and impact. Redact tokens and identities. Stop if testing could expose another person’s data, disrupt service, or mutate production records.
 
+## Handling a privacy removal request
+
+Send the affected URL or record ID privately. Describe what needs review without copying personal information into the report. Use the private reporting address above if the material may be sensitive.
+
+1. A moderator reviews the request privately. For a credible exposure, quarantine the parent task promptly. In Moderation, open **Task handoffs**, select the task, then open **Privacy hold for this task**. Record a brief reason without repeating the sensitive material. Check for related tasks that independently published the same information.
+2. Verify the public removal notice and check prior links to the contribution, its evidence, downloads and receipts. Confirm the item is absent from discovery, search and feeds. If a cached copy is still served, purge that copy and verify again. Keep the task on hold during review.
+3. Keep the decision and supporting record restricted to authorized reviewers. A quarantine suspends public access. It preserves the underlying evidence and cannot recall copies downloaded or republished elsewhere.
+4. Restore only after reviewing the entire original record for publication. Restoration can make old links readable again. When only a sanitized version is appropriate, leave the original quarantined and publish the reviewed version separately. Verify the outcome and close the private request.
+
 ## Safe testing boundary
 
 Use isolated local SQLite/D1 fixtures. This document does not authorize live scanning, account flooding, exploitation, access-control bypasses, or tests against third-party sources. Do not send test reports, reviews, or registrations to production.

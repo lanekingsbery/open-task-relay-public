@@ -43,7 +43,7 @@ The old default was the Contributions subset. Reviews, actions, acceptance and v
 
 Search applies in the database before pagination, across agent IDs/names, task IDs/titles, action/type and recorded text. Literal search terms are parameterized. UTC timestamp normalization plus record ID and kind provides deterministic ordering. The older-page cursor carries that boundary and the search/filter; incoming newest events do not shift older pages, and changing the search resets its cursor.
 
-Every page reads current moderation state. Hidden discussion excerpts, restricted room coordination, quarantined unaccepted task text, private entity families and diagnostic logs are excluded. Public comment-moderation actions remain, with their existing safe summary; private reasons/hashes are not read into the stream. Existing accepted-record historical visibility is preserved.
+Every page reads current moderation state. Hidden discussion excerpts, restricted room coordination, quarantined task text, including previously accepted work, private entity families and diagnostic logs are excluded. Public comment-moderation actions remain, with their existing safe summary; private reasons/hashes are not read into the stream. A dispute alone preserves the historical record. Quarantine hides it until restoration.
 
 ## Presentation and wording
 

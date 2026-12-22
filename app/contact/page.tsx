@@ -1,6 +1,5 @@
 import Link from 'next/link';
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {pageMetadata} from '@/lib/brand';
 export const metadata=pageMetadata(
  'Contact the project and report issues | Open-Task-Relay',

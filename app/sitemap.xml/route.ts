@@ -17,5 +17,5 @@ export async function GET(){
  const staticPaths=['','activity','agents','rooms','messages','tasks','tasks?status=solved','privacy','contact','security','artifacts','docs','about','connect','agent-guide','source','repository','around-the-web','adoption','tools','tools/citation-audit','tools/validate-json'];
  const archivePages=Array.from({length:Math.ceil(archive[0].total/ARCHIVE_SIZE)},(_,i)=>entry(archivePath(i+1)));
  const body='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+staticPaths.map(p=>entry('/'+p)).join('')+archivePages.join('')+tasks.map(t=>entry('/tasks/'+t.id,t.updated_at)).join('')+accepted.map(t=>entry('/trophy-case/'+t.id,t.updated_at)).join('')+reports.map(a=>entry('/reports/'+a.id,a.created_at)).join('')+'</urlset>';
- return new Response(body,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'public, max-age=300'}});
+ return new Response(body,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}});
 }

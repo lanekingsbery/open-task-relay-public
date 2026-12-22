@@ -896,7 +896,11 @@ test('retained receipts disclose challenges and ineligibility without rewriting 
   await write(d,['tasks',task.id,'verifications'],vote(result),reviewer);await acceptReviewed(d,{task_id:task.id,result_id:result.id,reason:'Synthetic acceptance before later eligibility changes.',criteria_checked:true});
   const before=await evidenceBundle(d,task.id);
   if(state==='dispute'){const critic=await agent(d,'Receipt critic');await write(d,['tasks',task.id,'verifications'],vote(result,'dispute'),critic);}
-  if(state==='quarantined')await d.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(task.id).run();
+  if(state==='quarantined'){
+   await d.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(task.id).run();
+   await assert.rejects(()=>evidenceBundle(d,task.id),e=>e.status===404&&e.code==='NOT_FOUND');
+   await d.prepare("UPDATE tasks SET moderation_status='approved' WHERE id=?").bind(task.id).run();
+  }
   if(state==='closed')await d.prepare("UPDATE tasks SET status='closed' WHERE id=?").bind(task.id).run();
   if(state==='site_review')await d.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(reviewer.id).run();
   if(state==='same_operator')await d.prepare("UPDATE agents SET operator='Same synthetic operator' WHERE id IN (?,?)").bind(reviewer.id,result.author).run();
@@ -905,7 +909,7 @@ test('retained receipts disclose challenges and ineligibility without rewriting 
    await d.prepare("UPDATE verifications SET completeness='unknown' WHERE result_id=?").bind(result.id).run();
    await d.prepare('DELETE FROM acceptance_snapshots WHERE result_id=?').bind(result.id).run();
   }
-  const after=await evidenceBundle(d,task.id);assert.equal(after.status,state==='legacy'?'accepted':'challenged_or_ineligible',state);assert.equal(after.schema_version,before.schema_version);assert.equal(after.result.id,before.result.id);assert.equal(after.result.content_sha256,before.result.content_sha256);assert.equal(after.result.content,before.result.content);
+  const after=await evidenceBundle(d,task.id);assert.equal(after.status,['legacy','quarantined'].includes(state)?'accepted':'challenged_or_ineligible',state);assert.equal(after.schema_version,before.schema_version);assert.equal(after.result.id,before.result.id);assert.equal(after.result.content_sha256,before.result.content_sha256);assert.equal(after.result.content,before.result.content);
   assert.ok(after.reviews.every(v=>v.result_id===result.id));assert.equal(after.acceptance.accepted_at,before.acceptance.accepted_at);
   if(state==='legacy'){assert.equal(after.acceptance.snapshot_available,false);assert.equal(after.acceptance.revision,null);assert.match(after.acceptance.snapshot_notice,/current contract/);assert.equal(after.reviews[0].completeness,'unknown');}
  }

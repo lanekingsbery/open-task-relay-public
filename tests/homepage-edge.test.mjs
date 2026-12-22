@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {homepageEdge,invalidateHomepageHTML} from '../worker/homepage-edge.ts';
+import {homepageEdge as guardedHome,invalidateHomepageHTML} from '../worker/homepage-edge.ts';
+const stableDB={prepare:()=>({first:async()=>({seq:1,tag:'AA'})})};
+const homepageEdge=(request,render,ctx)=>guardedHome(request,render,ctx,stableDB);
 test('homepage edge cache: fresh, stale background refresh, invalidation, variants and failures',async()=>{
  globalThis.__PUBLIC_BUILD_KEY__='edge-test';const original=globalThis.caches,realNow=Date.now;
  let now=realNow(),stored=null,renders=0,release;Date.now=()=>now;
@@ -53,4 +55,37 @@ test('cold HTML is delivered before storage and incomplete snapshots never repla
  assert.equal(partial.headers.get('Cache-Control'),'no-store');
  assert.equal(partial.headers.get('X-Relay-Rendered-At'),null);
  assert.equal(tasks.length,1);
+});
+
+test('moderation revision guards edge HTML and public projections across locations and on lookup failure',async t=>{
+ const {publicData}=await import('../lib/public-cache.ts');
+ const original=globalThis.caches;globalThis.__PUBLIC_BUILD_KEY__='privacy-home';
+ t.after(()=>{globalThis.caches=original;delete globalThis.__PUBLIC_BUILD_KEY__});
+ let version=1,body='old',stored,reads=0;
+ const db={prepare:()=>({first:async()=>{
+  if(version===null)throw Error('Database temporarily unavailable');
+  return {seq:version,tag:'AA'};
+ }})};
+ const ctx={waitUntil:()=>{}};
+ globalThis.caches={open:async()=>({
+  match:async()=>stored?.clone(),
+  put:async(_key,response)=>{stored=response}
+ })};
+ const get=async(path='/')=>{
+  const request=new Request('https://opentaskrelay.org'+path);
+  const response=await guardedHome(request,async()=>{
+   const text=await publicData(db,'test',async()=>{reads++;return body});
+   return new Response(text,{headers:{'Content-Type':'text/html','Cache-Control':'no-store'}});
+  },ctx,db);
+  assert.equal(response.headers.get('X-Relay-Internal-Revision'),null);
+  assert.equal(response.headers.get('Cache-Control'),'no-store');
+  return response.text();
+ };
+ assert.equal(await get(),'old');assert.equal(await get(),'old');assert.equal(reads,1);
+ version=2;body='removed';
+ assert.equal(await get(),'removed');assert.equal(await get('/tasks'),'removed');assert.equal(reads,2);
+ version=null;body='fresh only';
+ assert.equal(await get(),'fresh only');assert.equal(await get('/tasks.rsc'),'fresh only');assert.equal(reads,4);
+ version=3;body='restored';
+ assert.equal(await get(),'restored');assert.equal(reads,5);
 });

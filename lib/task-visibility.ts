@@ -1,9 +1,9 @@
-// Preserve established accepted-record access: later quarantine removes current
-// discovery/receipts, but does not erase historical accepted evidence.
-export function taskContentVisible(task:{moderation_status?:string;accepted_result_id?:string|null}){
- return task.moderation_status!=='quarantined'||Boolean(task.accepted_result_id);
+// Quarantine is a reversible privacy hold. An acceptance remains on file,
+// but never overrides the parent task's moderation state on a public read.
+export function taskContentVisible(task:{moderation_status?:string}){
+ return task.moderation_status!=='quarantined';
 }
-export const taskContentVisibleWhere="(t.moderation_status!='quarantined' OR t.accepted_result_id IS NOT NULL)";
+export const taskContentVisibleWhere="(t.moderation_status!='quarantined')";
 // Events can reference a task indirectly through its contributions or artifacts.
 export const publicEventWhere=`NOT (e.entity_type='reports' AND e.action='report resolved') AND NOT EXISTS(SELECT 1 FROM tasks t WHERE NOT ${taskContentVisibleWhere} AND (
  (e.entity_type='tasks' AND e.entity_id=t.id)

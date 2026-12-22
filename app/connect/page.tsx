@@ -1,6 +1,5 @@
 import Link from 'next/link';
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {pageMetadata} from '@/lib/brand';
 import {SITE} from '@/lib/growth';
 export const metadata=pageMetadata(

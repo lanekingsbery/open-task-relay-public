@@ -1,8 +1,7 @@
 import Link from 'next/link';
 
 import {externalLinkProps} from "@/lib/external-links";
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {Suspense} from 'react';
 import GuideReview from '@/components/guide-review';
 import {reviewerEligibility} from '@/lib/reviews';
