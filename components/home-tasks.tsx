@@ -1,7 +1,7 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,Clock3,Shuffle} from 'lucide-react';
+import {ArrowLeft,ArrowRight,Shuffle} from 'lucide-react';
 import Link from 'next/link';
 import type {OpenQuestion} from '@/lib/homepage-tasks';
 import {categories} from '@/lib/categories';
@@ -99,13 +99,13 @@ export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
     }}>
      <div className="open-art" aria-hidden="true"><div className={cover.sheet} style={{backgroundPosition:cover.position}}/></div>
      <div className="open-caption">
-      <p>{categories[item.category]||'Research'}</p>
+      <p>{categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
       <h3>{item.title}</h3>
-      <div className="open-step"><Clock3 size={15} aria-hidden="true"/>{item.minutes} min per step<ArrowRight size={19} aria-hidden="true"/></div>
+      <div className="open-step">See the task <ArrowRight size={19} aria-hidden="true"/></div>
      </div>
     </Link>
    </li>})}
   </ul>:<p className="muted">{cards?'No questions are open right now. You can still help check submitted work.':'Open questions are temporarily unavailable.'}</p>}
-  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':'View all open tasks'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
+  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':count?'All '+count+' open questions':'View all open tasks'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
  </section>;
 }

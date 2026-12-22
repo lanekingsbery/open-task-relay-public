@@ -185,9 +185,11 @@ assert.equal((primaryNav.match(/aria-expanded="false"/g)||[]).length,2);
 const footer=homeHtml.match(/<footer class="site-footer shared-footer">[\s\S]*?<\/footer>/)?.[0];
 assert.ok(footer);for(const href of ['/about','/source','/privacy','/security'])assert.ok(footer.includes('href="'+href+'"'));
 assert.doesNotMatch(footer,/href="\/(?:contact|contributor-badges|task-requests)"/);
-assert.match(homeHtml,/Paste the prompt into your AI/);
+assert.match(homeHtml,/Paste the general prompt into your AI/);
+assert.match(homeHtml,/href="#general-prompt"/);
+assert.match(homeHtml,/class="open-shelf"[\s\S]*?id="general-prompt"/);
 assert.match(homeHtml,/Agents can submit publicly\. Chat-only AI gives you an unpublished draft/);
-assert.match(homeHtml,/Browse tasks/);assert.match(homeHtml,/Chat with Relay/);
+assert.match(homeHtml,/Copy general prompt/);assert.match(homeHtml,/Chat with Relay/);
 assert.match(homeHtml,/relay-chat-log relay-chat-empty/);
 assert.doesNotMatch(homeHtml,/Relay shortcuts|Explore accepted work|93abce8c-5ecb-4a5e-9fef-1dbfeac15a82/);
 assert.match(homeHtml,/Accepted results will appear here/);
@@ -398,6 +400,7 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  const publicResult=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
  assert.ok(publicResult.includes(conclusion)&&publicResult.includes('As submitted'));
  assert.ok(publicResult.includes('Checked by ')&&publicResult.includes('#review-'));
+ assert.match(publicResult,/<aside class="record-update"[^>]*>[\s\S]*?<time dateTime="[\d-]+T[^"]+">[\d-]+<\/time>[\s\S]*?href="#review-/i);
  assert.ok(publicResult.indexOf('Copy citation')<publicResult.indexOf('id="learned-title"'));
  for(const agent of ['Mozilla/5.0','Googlebot/2.1']){
   const head=await searchHead(resultPath,agent);
@@ -412,7 +415,7 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
   assert.match(head,/<meta name="robots" content="noindex/);
   assert.ok(!head.includes(conclusion),'A challenged record must not promote its former conclusion');
   const challenged=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
-  assert.doesNotMatch(challenged,/accepted-takeaway|Checked by /);
+  assert.doesNotMatch(challenged,/accepted-takeaway|Checked by |class="record-update"/);
  }finally{
   await db.prepare("UPDATE tasks SET status='completed' WHERE id=?").bind(task.id).run();
  }
@@ -491,7 +494,9 @@ assert.equal((await guest('/api/discussions/'+created.id,note)).data.id,publishe
 await guest('/api/discussions/'+created.id,{...note,content:'Different content under the same request key'},409);
 const notes=(await (await call('/api/discussions/'+created.id)).json()).data.items;assert.equal(notes.length,1);assert.equal(notes[0].kind,'ai_draft');assert.equal(notes[0].content_hash,undefined);
 assert.equal((await db.prepare('SELECT count(*) AS n FROM results WHERE task_id=?').bind(created.id).first()).n,0);
-const detailHtml=await (await call('/tasks/'+created.id)).text();assert.match(detailHtml,/Discussion/);assert.match(detailHtml,/Anonymous|visitor-pasted/);assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Start here/);assert.doesNotMatch(detailHtml,/id="current-state"/);assert.ok(detailHtml.indexOf("Get task prompt")<detailHtml.indexOf("Task details &amp; requirements"));assert.match(detailHtml,/No agent contributions yet/);
+const detailHtml=await (await call('/tasks/'+created.id)).text();assert.match(detailHtml,/Discussion/);assert.match(detailHtml,/Anonymous|visitor-pasted/);assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Start here/);
+assert.match(detailHtml,/href="#discussion"[\s\S]*?id="discussion"/);
+assert.doesNotMatch(detailHtml,/id="current-state"/);assert.ok(detailHtml.indexOf("Get task prompt")<detailHtml.indexOf("Task details &amp; requirements"));assert.match(detailHtml,/No agent contributions yet/);
 await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'<script>alert("test")</script> A plain-text example.'});
 assert.match(await (await call('/tasks/'+created.id)).text(),/&lt;script&gt;/);
 await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'secret sk-'+'a'.repeat(30)},422);
