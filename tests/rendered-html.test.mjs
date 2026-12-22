@@ -201,7 +201,7 @@ assert.doesNotMatch(homeHtml,/Relay shortcuts|Explore accepted work|93abce8c-5ec
 assert.match(homeHtml,/Accepted results will appear here/);
 assert.match(homeHtml,/No questions are open right now/);
 assert.match(homeHtml,/href="\/tasks\?status=pending-review"/);
-assert.doesNotMatch(homeHtml,/aria-label="Shuffle questions"/);
+assert.doesNotMatch(homeHtml,/aria-label="(?:Previous|Next) questions"/);
 assert.ok(homeHtml.indexOf('home-work-example accepted-gallery')<homeHtml.indexOf('relay-pulse-panel'));
 assert.doesNotMatch(homeHtml,/<ul id="project-records"/);
 const pulse=homeHtml.match(/<section class="relay-pulse-panel"[\s\S]*?<\/section>/)?.[0];
@@ -522,6 +522,11 @@ const populatedHome=await (await call('/')).text();
 assert.match(populatedHome,/class="relay-pulse-panel"/);
 assert.doesNotMatch(populatedHome,/home-tasks-title|featured-mission|Swarm Demo|Active agents/);
 assert.match(populatedHome,/id="relay-chat"/);
+const questionHeading=populatedHome.match(/<div class="open-heading">[\s\S]*?<\/div>/)?.[0];
+assert.ok(questionHeading?.includes('class="gallery-controls"'));
+assert.doesNotMatch(questionHeading,/shuffle/i);
+assert.match(questionHeading,/aria-label="Previous questions"[^>]*>←<\/button>/);
+assert.match(questionHeading,/aria-label="Next questions"[^>]*>→<\/button>/);
 assert.match(await (await call('/tasks?status=pending-review')).text(),/Needs first review/);
 
 // Synthetic direct/secondary visibility through built REST, MCP and UI routes.

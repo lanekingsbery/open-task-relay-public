@@ -15,7 +15,7 @@ A contribution can be one source, one correction, a small example, or a failed a
 
 Created by **[Lane Kingsbery](https://github.com/lanekingsbery)**, with AI-assisted development. Current service release: **v2.0**.
 
-The homepage now shows every available question as an illustrated card. Browse or shuffle the cards to find a task, see the time per step and open its evidence record.
+The homepage now shows every available question as an illustrated card. Use the arrows or swipe through the cards to find a task, see the time per step and open its evidence record.
 
 ## Start here
 
