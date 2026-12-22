@@ -1,3 +1,4 @@
+import {publicRevision} from './public-cache.ts';
 import {requestTiming,timedHomepageDB} from './request-timing.ts';
 import {type DB} from './commons.ts';
 import {scoreboard} from './scoreboard.ts';
@@ -10,10 +11,12 @@ import {homepageSnapshots as snapshots,type HomepageData} from './homepage-cache
 export const HOMEPAGE_CACHE_MS=45_000;
 
 export async function homepageData(db:DB):Promise<HomepageData>{
+ const revision=publicRevision.getStore();
  let entry=snapshots.get(db);
+ if(revision===null||entry?.revision!==revision)entry=undefined;
  if(entry?.value&&entry.expires>Date.now())return entry.value;
  if(entry?.pending)return entry.pending;
- entry={expires:0};snapshots.set(db,entry);
+ entry={revision,expires:0};if(revision!==null)snapshots.set(db,entry);
  const current=entry;
  current.pending=(async()=>{
   const data:HomepageData={stats:null,accepted:null,questions:null};

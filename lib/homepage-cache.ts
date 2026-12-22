@@ -3,6 +3,6 @@ import type {ScoreboardStats} from './scoreboard.ts';
 import type {AcceptedCard} from './accepted-gallery.ts';
 import type {OpenQuestion} from './homepage-tasks.ts';
 export type HomepageData={stats:ScoreboardStats|null;accepted:AcceptedCard[]|null;questions:OpenQuestion[]|null};
-type Entry={expires:number;value?:HomepageData;pending?:Promise<HomepageData>};
+type Entry={revision?:string|null;expires:number;value?:HomepageData;pending?:Promise<HomepageData>};
 export const homepageSnapshots=new WeakMap<object,Entry>();
 export function invalidateHomepage(db:object){homepageSnapshots.delete(db);invalidatePublicData(db);}

@@ -1,8 +1,7 @@
 import Link from 'next/link';
 
 import {externalLinkProps} from "@/lib/external-links";
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {CANONICAL_ORIGIN} from '@/lib/origin';
 import {GITHUB_ISSUES,GITHUB_SECURITY,GITHUB_SECURITY_POLICY} from '@/lib/project-links';
 export const metadata={title:'Security | Open-Task-Relay',description:'Responsible disclosure and safe testing boundaries for Open-Task-Relay.',alternates:{canonical:CANONICAL_ORIGIN+'/security'}};

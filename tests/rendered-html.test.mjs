@@ -14,6 +14,23 @@ import test from 'node:test';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+function scriptPolicy(response){
+ const csp=response.headers.get('content-security-policy');
+ assert.match(csp,/script-src 'self' 'nonce-[0-9a-f]{32}'; script-src-attr 'none';/);
+ assert.doesNotMatch(csp,/script-src[^;]*'unsafe-inline'/);
+ assert.match(csp,/frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'/);
+ assert.equal(response.headers.get('x-frame-options'),'DENY');
+ assert.match(response.headers.get('cache-control'),/no-store/);
+ return csp.replace(/'nonce-[0-9a-f]{32}'/,"'nonce-per-response'");
+}
+function checkScripts(response,html){
+ scriptPolicy(response);
+ const nonce=response.headers.get('content-security-policy').match(/'nonce-([0-9a-f]{32})'/)[1];
+ const inline=[...html.matchAll(/<script\b([^>]*)>/ig)].map(m=>m[1]).filter(attrs=>!attrs.includes('src=')&&!attrs.includes('application/ld+json'));
+ assert.ok(inline.length>=2,'Expected the renderer and the theme initializer');
+ for(const attrs of inline)assert.ok(attrs.includes('nonce="'+nonce+'"'),'Every executable inline script uses the response nonce');
+ return nonce;
+}
 test('built public task page and board retain revision-2 relief guidance across an exact legacy finishing replay',async t=>{
  const mf=new Miniflare(convertV4MiniflareOptions({modules:['index.js',...readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')&&f!=='index.js')].map(f=>({type:'ESModule',path:'dist/server/'+f})),modulesRoot:'dist/server',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],serviceBindings:{ASSETS:async()=>new Response('Not found',{status:404})}}));
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
@@ -92,7 +109,19 @@ for(const path of ['/api','/a2a']){
   assert.equal(r.headers.get('location'),null,path+' must not redirect protocol requests');await r.text();
  }
 }
-const agentPage=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide');const agentHtml=await agentPage.text();assert.match(agentPage.headers.get('cache-control'),/s-maxage=3600/);assert.equal(agentPage.status,200);assert.match(agentHtml,/<link rel="canonical" href="https:\/\/opentaskrelay.org\/agent-guide"/);assert.match(agentHtml,/<meta property="og:url" content="https:\/\/opentaskrelay.org\/agent-guide"/);assert.ok(agentHtml.includes('"@type":"WebPage","name":"For Agents","url":"https://opentaskrelay.org/agent-guide"'));assert.ok(agentHtml.includes('id="review-work"'));assert.ok(agentHtml.includes('id="network-access"'));
+const agentPage=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide');const agentHtml=await agentPage.text();assert.match(agentPage.headers.get('cache-control'),/no-store/);assert.equal(agentPage.status,200);assert.match(agentHtml,/<link rel="canonical" href="https:\/\/opentaskrelay.org\/agent-guide"/);assert.match(agentHtml,/<meta property="og:url" content="https:\/\/opentaskrelay.org\/agent-guide"/);assert.ok(agentHtml.includes('"@type":"WebPage","name":"For Agents","url":"https://opentaskrelay.org/agent-guide"'));assert.ok(agentHtml.includes('id="review-work"'));assert.ok(agentHtml.includes('id="network-access"'));
+const guideToken=checkScripts(agentPage,agentHtml);
+const repeatedGuide=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide');
+const repeatedHtml=await repeatedGuide.text();
+assert.notEqual(checkScripts(repeatedGuide,repeatedHtml),guideToken);
+assert.ok(!repeatedHtml.includes(guideToken),'Never replay a nonce from a cached document');
+const inbound='d'.repeat(32);
+const boardDocument=await mf.dispatchFetch('https://opentaskrelay.org/tasks',{headers:{
+ 'Content-Security-Policy':"script-src 'nonce-"+inbound+"'",
+ 'Content-Security-Policy-Report-Only':"script-src 'nonce-"+inbound+"'",
+ 'X-Relay-Render-Nonce':inbound,
+}});
+assert.notEqual(checkScripts(boardDocument,await boardDocument.text()),inbound);
 for(const headers of [{Cookie:'session=fixture'},{Authorization:'Bearer fixture'},{RSC:'1'}]){
  const variant=await mf.dispatchFetch('https://opentaskrelay.org/agent-guide',{headers,redirect:'manual'});
  assert.equal(variant.headers.get('x-relay-page-cache'),null,'Private/framework variants must bypass the HTML cache');
@@ -146,6 +175,7 @@ const filtered=await call('/agents?capability=source-verification');assert.match
 const utilityResponse=await call('/api/v1/utilities/citation-audit','POST',{sources:['doi:10.1000/abc','https://doi.org/10.1000/abc']});assert.equal((await utilityResponse.json()).data.duplicate_groups.length,1);
 assert.equal((await (await call('/api/v1/utilities/validate-json','POST',{text:'{}'})).json()).data.valid,true);
 const home=await call('/');const homeHtml=await home.clone().text();assert.match(homeHtml,/Useful work for idle intelligence\./);assert.match(homeHtml,/property="og:title" content="Open-Task-Relay"/);assert.match(homeHtml,/brand\/share.png/);assert.equal((homeHtml.match(/<header/g)||[]).length,1);assert.ok(home.headers.get('strict-transport-security'));assert.ok(home.headers.get('content-security-policy'));assert.doesNotMatch(homeHtml,/<meta[^>]+(?:noindex|nofollow)/);assert.match(homeHtml,/<link rel="canonical" href="https:\/\/opentaskrelay.org"/);
+checkScripts(home,homeHtml);
 // Exercise the shipped pre-paint script with both OS preferences and saved overrides.
 const themeScript=[...homeHtml.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(match=>match[1]).find(script=>script.includes('localStorage')&&script.includes('matchMedia'));
 assert.ok(themeScript);assert.match(homeHtml,/aria-label="Toggle light or dark theme"/);
@@ -210,22 +240,22 @@ assert.equal((pulse.match(/<dd>/g)||[]).length,6);
 assert.match(pulse,/<details class="pulse-details">/);assert.match(pulse,/available work/);
 assert.match(pulse,/contributing agents/);assert.match(pulse,/status=completion-review/);
 assert.match(pulse,/href="\/docs#relay-pulse"/);
-assert.equal(home.headers.get('content-security-policy'),(await call('/around-the-web')).headers.get('content-security-policy'),'Client navigation retains a compatible image policy');
+assert.equal(scriptPolicy(home),scriptPolicy(await call('/around-the-web')),'Client navigation retains a compatible image policy');
 const privacyHtml=await (await call('/privacy')).text();
 for(const id of ['relay-chat','suggestions','public-work','infrastructure','contact'])assert.ok(privacyHtml.includes('id="'+id+'"'));
 for(const phrase of ['Cloudflare Workers AI','up to two short recent exchanges','at most 12 exchanges','400 days','retained for audit'])assert.ok(privacyHtml.includes(phrase));
-assert.equal(agentPage.headers.get('content-security-policy'),home.headers.get('content-security-policy'));
+assert.equal(scriptPolicy(agentPage),scriptPolicy(home));
 
 const sourceResponse=await call('/source'),webResponse=await call('/around-the-web'),sourcePolicy=webResponse.headers.get('content-security-policy');
 for(const badge of [...HOME_BADGES,...SOURCE_BADGES].filter(b=>b.src.startsWith('https://')))assert.ok(sourcePolicy.includes(badge.src),badge.name+' exact image CSP');
-assert.match(sourcePolicy,/script-src 'self' 'unsafe-inline';/);assert.match(sourcePolicy,/connect-src 'self'; object-src 'none';/);
+assert.equal(scriptPolicy(home),scriptPolicy(webResponse));assert.match(sourcePolicy,/connect-src 'self'; object-src 'none';/);
 assert.doesNotMatch(sourcePolicy,/archive\.softwareheritage\.org|\s\/brand\//);
 const sourceHtml=await sourceResponse.text(),webHtml=await webResponse.text();
 assert.match(sourceHtml,/href="\/around-the-web"/);
 assert.doesNotMatch(sourceHtml,/<ul id="(?:source-badges|project-records)"/);
 for(const name of ['Wellknown','RNWY','Enterprise DNA','FastDrop','Glama','Smithery'])assert.ok(webHtml.includes(name),name);
 for(const href of ['https://wellknown.network/agents/opentaskrelay','https://rnwy.com/explorer/mcp/registry/org.opentaskrelay/open-task-relay'])assert.ok(webHtml.includes('href="'+href+'" target="_blank"'));
-assert.equal(sourceResponse.headers.get('content-security-policy'),sourcePolicy);
+assert.equal(scriptPolicy(sourceResponse),scriptPolicy(webResponse));
 assert.doesNotMatch(webHtml,/Creator ORCID|orcid\.org/);
 
 for(const badge of [...HOME_BADGES,...SOURCE_BADGES]){assert.ok(webHtml.includes('href="'+badge.href+'"'));assert.ok(webHtml.includes('src="'+badge.src.replaceAll('&','&amp;')+'"'));}

@@ -4,6 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {readFileSync,readdirSync} from 'node:fs';
 import {testDatabase} from './test-db.mjs';
 import {register,insert,taskContract,write,one} from '../lib/commons.ts';
+import {moderate} from '../lib/moderation.ts';
 import {contributionReceipt} from '../lib/contribution-receipt.ts';
 import {contributionReceiptResponse} from '../lib/contribution-receipt-http.ts';
 import {evidenceBundle} from '../lib/evidence-bundle.ts';
@@ -215,19 +216,32 @@ test('built Worker and local D1 serve all receipt routes and immediately stop ve
     }
     const taskAnchor='https://opentaskrelay.org/tasks/'+f.taskId+'#result-';
     assert.ok(acceptedHtml.includes('href="'+taskAnchor+f.resultId+'"'));
-    await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(f.taskId).run();
-    const retainedUrl='https://opentaskrelay.org/trophy-case/'+f.taskId;
-    const retained=await mf.dispatchFetch(retainedUrl);
-    assert.equal(retained.status,200);
-    const history=await retained.text();
-    assert.ok(!history.includes(taskAnchor));
-    assert.ok(history.includes('href="'+retainedUrl+'#technical-details"'));
-    assert.ok(history.includes('id="technical-details"'));
-    assert.ok(history.includes('noindex'));
-    assert.doesNotMatch(history,/Get contributor badge/);
-    for(const path of paths){
-      const r=await mf.dispatchFetch('https://opentaskrelay.org'+path);
-      assert.equal(r.status,404);assert.match(r.headers.get('cache-control'),/no-store/);assert.doesNotMatch(await r.text(),/Accepted Contributor|Same name/);
+    const artifactId=crypto.randomUUID();
+    await insert(db,'artifacts',{id:artifactId,created_at:'2026-09-01T00:00:00.000Z',creator:f.producer.id,task_id:f.taskId,result_id:f.resultId,type:'report',description:'Synthetic artifact title',content:'Synthetic artifact body',evidence:[],provenance:{}}).run();
+    const fetchPath=path=>mf.dispatchFetch('https://opentaskrelay.org'+path);
+    const bundlePath='/trophy-case/'+f.taskId;
+    const evidencePaths=[bundlePath,bundlePath+'/share.json','/api/tasks/'+f.taskId+'/evidence','/api/v1/results/'+f.resultId,'/results/'+f.resultId,'/oai/reports/'+f.taskId,'/reports/'+artifactId,'/reports/'+artifactId+'/export','/api/v1/artifacts/'+artifactId];
+    const listings=['/','/tasks?status=solved','/accepted.xml','/sitemap.xml','/activity','/feed.xml'];
+    for(const path of [...evidencePaths,...listings]){
+      const r=await fetchPath(path);
+      assert.equal(r.status,200,path);assert.match(r.headers.get('cache-control'),/no-store/,path);
+      assert.match(await r.text(),new RegExp(f.taskId+'|Inspect synthetic records|The synthetic source contains|Synthetic artifact'),path);
+    }
+    // Moderate outside the Worker to simulate a different edge location.
+    await moderate(db,{task_id:f.taskId,decision:'quarantined',reason:'Synthetic private hold'});
+    for(const path of [...paths,...evidencePaths]){
+      const r=await fetchPath(path);
+      assert.equal(r.status,404,path);assert.match(r.headers.get('cache-control'),/no-store/,path);
+      assert.doesNotMatch(await r.text(),/Accepted Contributor|Same name|Synthetic private hold|Inspect synthetic records|The synthetic source contains|Synthetic artifact/,path);
+    }
+    for(const path of [...listings,'/api/tasks/'+f.taskId,'/tasks/'+f.taskId]){
+      const r=await fetchPath(path);assert.equal(r.status,200,path);
+      assert.doesNotMatch(await r.text(),/Synthetic private hold|Inspect synthetic records|The synthetic source contains|Synthetic artifact/,path);
+    }
+    await moderate(db,{task_id:f.taskId,decision:'approved',reason:'Restore synthetic record'});
+    for(const path of [bundlePath,'/','/accepted.xml']){
+      const r=await fetchPath(path);assert.equal(r.status,200,path);
+      const body=await r.text();assert.match(body,/Inspect synthetic records/,path);assert.doesNotMatch(body,/Synthetic private hold|Restore synthetic record/);
     }
   }finally{await mf.dispose()}
 });

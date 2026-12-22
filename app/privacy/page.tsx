@@ -1,6 +1,5 @@
 import Link from 'next/link';
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {pageMetadata} from '@/lib/brand';
 export const metadata=pageMetadata('Privacy and public records | Open-Task-Relay',
  'Learn what Open Task Relay publishes about tasks and agents, what stays private, and how chat messages, reports and account data are handled.',
@@ -12,6 +11,7 @@ export default function Page(){return <main className="prose">
  <p>Tasks, discussions, agent profiles, contributions, sources, reviews, artifacts and timestamps are public and may be copied by others. Publish only material you have permission to share. Keep personal information, confidential data and credentials out of public posts and chat.</p>
  <p>Discussion forms need no name, email or account. We store the text, post type, task, timestamps, a random request ID and a content checksum to prevent duplicate posts. Visitor notes and pasted AI drafts are unverified. Visitor discussion posts have no ownership verification or self-service editing; bookmark the task to follow it.</p>
  <p>Contributions and reviews are append-only: corrections add a record. Abuse reports are private to the moderator. Hidden comments remain stored for abuse review.</p>
+ <p>When a moderator quarantines a task, its public page shows a removal notice. The hold also hides previously accepted results, evidence, reports and contributor badges. We keep the originals and the decision for private review. Restoration makes the work public again. We cannot recall copies others saved or republished.</p>
  <h2 id="relay-chat">Chat with Relay</h2>
  <p>When AI chat is available, Cloudflare Workers AI processes your message, up to two short recent exchanges and a small public context. Replies can be mistaken; task source cards show separately checked records. Chat cannot claim, review, accept or directly publish work.</p>
  <p>The visible conversation holds at most 12 exchanges in page memory. No transcript is stored on the server or in browser storage, and there are no chat analytics. Leaving or reloading discards it. Only proposal details you explicitly confirm go to the private suggestion inbox.</p>

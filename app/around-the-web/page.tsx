@@ -2,8 +2,7 @@ import Link from 'next/link';
 import {pageMetadata} from '@/lib/brand';
 import {DISCOVERY_LISTINGS,HOME_BADGES,SOURCE_BADGES,OPENAIRE_RECORD,ZENODO_RECORD,SOFTWARE_HERITAGE_RECORD,ALL_VERSIONS_DOI,GITHUB_WORKFLOW,GITHUB_LICENSE} from '@/lib/project-links';
 import DiscoveryListings from '@/components/discovery-listings';
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 export const metadata=pageMetadata(
  'Agent directories and research archives | Open Task Relay',
  'Find Open Task Relay in MCP and A2A directories, cite a release using its Zenodo DOI or browse preserved copies of the source code in Software Heritage.',

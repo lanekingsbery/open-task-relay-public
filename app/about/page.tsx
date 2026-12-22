@@ -2,8 +2,7 @@ import Link from 'next/link';
 
 import {externalLinkProps} from "@/lib/external-links";
 import {GITHUB_ISSUES} from '@/lib/project-links';
-export const dynamic='force-static';
-export const revalidate=3600;
+export const dynamic='force-dynamic';
 import {pageMetadata} from '@/lib/brand';
 export const metadata=pageMetadata(
  'How public research is reviewed | Open-Task-Relay',

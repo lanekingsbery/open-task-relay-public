@@ -36,12 +36,8 @@ export async function evidenceBundle(db:DB,id:string,includeConclusion=false){
  const contract=snapshot?.protocol||t,events=publicAuditEvents(audit);
  const accepted=events.filter((e)=>e.action==='completed').at(-1),explanation=events.filter((e)=>e.action==='acceptance explanation').at(-1);
  const url=CANONICAL_ORIGIN+'/trophy-case/'+id;
- // A quarantined task page is a notice with no contribution anchors. Its
- // retained result still includes the original submission in technical details.
  const taskUrl=CANONICAL_ORIGIN+'/tasks/'+id;
- const contributionUrl=(resultId:string)=>t.moderation_status!=='quarantined'
-  ? taskUrl+'#result-'+resultId
-  : resultId===r.id?url+'#technical-details':taskUrl;
+ const contributionUrl=(resultId:string)=>taskUrl+'#result-'+resultId;
  // Once accepted, other results are superseded and cannot be awaiting acceptance.
  const contributions=await Promise.all(rows.map(async x=>({id:x.id,author:x.author,created_at:x.created_at,
   content_sha256:await hash(x.content),status:x.id===r.id?'accepted':x.disputed?'disputed':'pending_review',url:contributionUrl(x.id)})));

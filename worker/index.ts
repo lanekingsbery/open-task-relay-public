@@ -47,8 +47,31 @@ interface ExecutionContext {
 // dangerouslyAllowSVG: true in next.config.js and uncomment below:
 // const imageConfig: ImageConfig = { dangerouslyAllowSVG: true };
 
+// Only the renderer can mark scripts as trusted. Never copy an inbound
+// nonce, or add a nonce to arbitrary tags in the finished HTML.
+function scriptNonce(){
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+async function deliverDocument(response:Response){
+  if(!response.headers.has('X-Relay-Page-Cache')||!response.headers.get('Content-Type')?.includes('text/html'))return response;
+  // These complete anonymous documents were already buffered by the internal
+  // caches. Rotate their random render token on *every* delivery, including
+  // the first, in both markup and serialized React props. The template token
+  // stays internal. Streaming responses already have a unique render nonce.
+  const policy=response.headers.get('Content-Security-Policy')||'';
+  const token=policy.match(/script-src 'self' 'nonce-([0-9a-f]{32})'/)?.[1];
+  if(!token)return response; // A route with a dedicated policy owns its scripts.
+  const fresh=scriptNonce(),headers=new Headers(response.headers);
+  headers.set('Content-Security-Policy',policy.replace(token,fresh));
+  headers.set('Cache-Control','no-store');
+  for(const name of ['Content-Length','ETag','Last-Modified'])headers.delete(name);
+  const body=(await response.text()).replaceAll(token,fresh);
+  return new Response(body,{status:response.status,statusText:response.statusText,headers});
+}
+
 const application = {
-  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext, nonce: string): Promise<Response> {
     const url = new URL(request.url);
     if(url.pathname === "/.well-known/mcp-registry-auth") return new Response(registryProof||null,{status:registryProof?200:404,headers:{"Content-Type":"text/plain","Cache-Control":"public, max-age=300"}});
     if (url.pathname === "/.well-known/agent-card.json") return agentCard(request);
@@ -64,7 +87,13 @@ const application = {
       }, allowedWidths);
     }
 
-    return handler.fetch(request, env, ctx);
+    // vinext accepts the request-side policy for its bootstrap and streaming
+    // scripts. The app layout passes the same token to the theme initializer.
+    const headers=new Headers(request.headers);
+    headers.delete('Content-Security-Policy-Report-Only');
+    headers.set('Content-Security-Policy',`script-src 'nonce-${nonce}'`);
+    headers.set('X-Relay-Render-Nonce',nonce);
+    return handler.fetch(new Request(request,{headers}), env, ctx);
   },
 };
 
@@ -102,16 +131,16 @@ const routed = {
     // This also permits production freshness checks without creating records.
     const refreshPublic=['/','/tasks','/activity'].includes(pagePath)&&['GET','HEAD'].includes(request.method)&&/(?:no-cache|no-store|max-age=0)/i.test(request.headers.get('cache-control')||'');
     if(refreshPublic)invalidateHomepage(env.DB);
-    const started=performance.now();
+    const started=performance.now(),nonce=scriptNonce();
     const response=request.method==='OPTIONS'&&discoveryDocuments.has(url.pathname)
       ?new Response(null,{status:204,headers:{'Allow':'GET, HEAD, OPTIONS','Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'Accept','Access-Control-Max-Age':'600'}})
-      :await relayChatResponse(request,env)??await relayOperatorResponse(request,env)??await application.fetch(request,env,ctx);
+      :await relayChatResponse(request,env)??await relayOperatorResponse(request,env)??await application.fetch(request,env,ctx,nonce);
     const headers=new Headers(response.headers);
     if(refreshPublic)headers.set('X-Relay-Data-Cache','refreshed');
     // Successful writes in this isolate refresh the homepage immediately;
-    // Other locations retain their bounded public snapshot until expiry.
+    // Other locations validate the event revision before reusing a projection.
     if(url.pathname!=='/api/relay/chat'&&!['GET','HEAD','OPTIONS'].includes(request.method)&&response.ok){invalidateHomepage(env.DB);ctx.waitUntil(invalidateHomepageHTML(CANONICAL_ORIGIN));}
-    if((['/','/tasks','/activity','/agent-guide'].includes(pagePath)||pagePath.startsWith('/tasks/'))&&['GET','HEAD'].includes(request.method)){
+    if((['/','/tasks','/activity','/agent-guide'].includes(pagePath)||/^\/(?:tasks|trophy-case|artifacts|reports|results|agents|rooms|archive)(?:\/|$)/.test(pagePath))&&['GET','HEAD'].includes(request.method)){
       // Render each response normally; cache only the public D1 projection.
       // No shared HTML cache can mix framework RSC or authenticated variants.
       if(pagePath!=='/agent-guide')headers.set('Cache-Control','no-store');
@@ -135,12 +164,16 @@ const routed = {
     headers.set('Strict-Transport-Security','max-age=31536000');
     headers.set('X-Content-Type-Options','nosniff');
     headers.set('Referrer-Policy','no-referrer');
+    headers.set('X-Frame-Options','DENY');
     headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
     // Client navigation keeps the original document's CSP. Permit the same exact
     // provider image paths on every page so linked directory badges can load.
     if(!headers.has('Content-Security-Policy')) {
+      const html=headers.get('Content-Type')?.includes('text/html');
+      if(html&&!headers.get('Cache-Control')?.includes('private'))headers.set('Cache-Control','no-store');
+      const scripts=html?`'self' 'nonce-${nonce}'`:"'none'";
       const badgeSources=[...new Set([...HOME_BADGES,...SOURCE_BADGES,...DISCOVERY_LISTINGS.flatMap(listing=>listing.badge?[listing.badge]:[])].map(badge=>badge.src).filter(src=>src.startsWith('https://'))) ].join(' ');
-      headers.set('Content-Security-Policy',`default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://github.com/lanekingsbery/open-task-relay-public/actions/workflows/ci.yml/badge.svg${badgeSources?' '+badgeSources:''}; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'`);
+      headers.set('Content-Security-Policy',`default-src 'self'; script-src ${scripts}; script-src-attr 'none'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://github.com/lanekingsbery/open-task-relay-public/actions/workflows/ci.yml/badge.svg${badgeSources?' '+badgeSources:''}; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`);
     }
     return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
@@ -183,7 +216,8 @@ const worker = {async scheduled(controller:{cron:string;scheduledTime:number},en
     for(const key of [...headers.keys()])if(key.startsWith('oai-'))headers.delete(key);
     request=new Request(request,{headers});
   }
-  const response=await withIndexNow(request,ctx,indexing,()=>homepageEdge(request,()=>publicPage(request,()=>routed.fetch(request,env,ctx),ctx),ctx));
+  const rendered=await withIndexNow(request,ctx,indexing,()=>homepageEdge(request,()=>publicPage(request,()=>routed.fetch(request,env,ctx),ctx),ctx,env.DB));
+  const response=await deliverDocument(rendered);
   if(!STAGING_ORIGIN)return response;
   const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('X-Relay-Environment','staging');
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});

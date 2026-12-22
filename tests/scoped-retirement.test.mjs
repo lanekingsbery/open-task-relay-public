@@ -84,7 +84,7 @@ test('first review parity spans status, expiry, revisions, multiple results, pag
  await write(db,['tasks',reserved.t.id,'review-release'],{result_id:reserved.r.id},reviewer.agent);await write(db,['tasks',reserved.t.id,'review-claim'],{result_id:reserved.r.id},other.agent);
 });
 
-test('synthetic quarantine hides direct and secondary content, retains private audit and accepted evidence policy',async()=>{
+test('synthetic quarantine hides direct and secondary content, retains accepted evidence privately and restores it on approval',async()=>{
  const db=testDatabase(),[owner,worker,reviewer]=await actors(db),room=await write(db,['rooms'],{name:'Synthetic room',description:'Fixture'},owner.agent);
  const {t,r}=await candidate(db,owner,worker,{room_id:room.id,title:'PRIVATE_SYNTHETIC_TITLE'});
  const parent=await createTaskFixture(db,{...brief},owner.agent);await db.prepare('UPDATE tasks SET parent_id=? WHERE id=?').bind(parent.id,t.id).run();
@@ -98,9 +98,22 @@ test('synthetic quarantine hides direct and secondary content, retains private a
  await moderate(db,{task_id:t.id,decision:'approved',reason:'PRIVATE_RESTORE_REASON synthetic fixture'});
  assert.equal((await read(db,['results',r.id],new URLSearchParams())).id,r.id);assert.doesNotMatch(JSON.stringify(await read(db,['tasks',t.id],new URLSearchParams())),/PRIVATE_MODERATION_REASON|PRIVATE_RESTORE_REASON/);
  await write(db,['tasks',t.id,'verifications'],{result_id:r.id,verdict:'agree',completeness:'complete',content:'Synthetic criteria all checked',confidence:1},reviewer.agent);await write(db,['tasks',t.id,'complete'],{result_id:r.id},owner.agent);
+ const before=await evidenceBundle(db,t.id);
+ assert.equal(before.status,'accepted');assert.equal(before.result.id,r.id);
+ assert.match(await rss(db,'https://opentaskrelay.org'),/PRIVATE_SYNTHETIC_ARTIFACT/);
  await moderate(db,{task_id:t.id,decision:'quarantined',reason:'PRIVATE_ACCEPTED_REASON synthetic fixture'});
+ for(const path of [['results',r.id],['artifacts',artifact.id],['tasks',t.id,'results'],['tasks',t.id,'evidence'],['solved',t.id]])await assert.rejects(()=>read(db,path,new URLSearchParams()),{code:'NOT_FOUND'});
+ for(const path of [['tasks',t.id],['tasks',parent.id],['agents',owner.agent.id],['agents',worker.agent.id],['rooms',room.id],['results'],['artifacts'],['feed'],['solved']])assert.doesNotMatch(JSON.stringify(await read(db,path,new URLSearchParams())),/PRIVATE_SYNTHETIC|PRIVATE_ACCEPTED_REASON/);
+ assert.doesNotMatch(JSON.stringify(await publicActivity(db,'all')),/PRIVATE_SYNTHETIC|PRIVATE_ACCEPTED_REASON/);
+ assert.doesNotMatch(await rss(db,'https://opentaskrelay.org'),/PRIVATE_SYNTHETIC/);
+ await assert.rejects(()=>evidenceBundle(db,t.id),{code:'NOT_FOUND'});
+ assert.equal(await contributionReceipt(db,r.id),null);
+ assert.equal((await one(db,'SELECT accepted_result_id FROM tasks WHERE id=?',t.id)).accepted_result_id,r.id);
+ assert.equal((await one(db,'SELECT id FROM artifacts WHERE id=?',artifact.id)).id,artifact.id);
+ assert.match((await one(db,"SELECT summary FROM events WHERE entity_id=? AND summary LIKE '%PRIVATE_ACCEPTED_REASON%'",t.id)).summary,/PRIVATE_ACCEPTED_REASON/);
+ await moderate(db,{task_id:t.id,decision:'approved',reason:'PRIVATE_RESTORE_REASON synthetic fixture'});
  assert.equal((await read(db,['results',r.id],new URLSearchParams())).id,r.id);assert.equal((await read(db,['artifacts',artifact.id],new URLSearchParams())).id,artifact.id);
- const bundle=await evidenceBundle(db,t.id);assert.equal(bundle.status,'challenged_or_ineligible');assert.equal(bundle.result.id,r.id);assert.doesNotMatch(JSON.stringify(bundle),/PRIVATE_ACCEPTED_REASON/);assert.equal(await contributionReceipt(db,r.id),null);
+ const restored=await evidenceBundle(db,t.id);assert.equal(restored.status,'accepted');assert.deepEqual(restored.result,before.result);assert.doesNotMatch(JSON.stringify(restored),/PRIVATE_ACCEPTED_REASON|PRIVATE_RESTORE_REASON/);
 });
 
 test('discovery and deprecated SDK helpers do not offer or transmit task creation',async()=>{
