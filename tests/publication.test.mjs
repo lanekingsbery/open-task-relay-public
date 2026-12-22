@@ -168,3 +168,9 @@ with patch.object(ns['subprocess'], 'check_output') as git:
  const result=spawnSync(python,['-c',script,exporter,tree,layout],{encoding:'utf8'});
  assert.equal(result.status,0,result.stderr);
 }));
+
+test('the reviewed typeface cannot be replaced by arbitrary binary data',()=>fixture(tree=>{
+ const font=join(tree,'public/brand/fraunces-bold.ttf');
+ const data=readFileSync(font);data[data.length-1]^=1;writeFileSync(font,data);
+ const result=check(tree);assert.notEqual(result.status,0);assert.match(result.stderr,/Unexpected font contents/);
+}));

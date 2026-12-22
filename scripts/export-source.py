@@ -102,6 +102,13 @@ def exists(files, name, module=False):
 def check(files, m):
     for name, data in files.items():
         suffix = PurePosixPath(name).suffix
+        # Publish only the reviewed Fraunces Bold build, with its original notice.
+        if name == 'public/brand/fraunces-bold.ttf':
+            if hashlib.sha256(data).hexdigest() != '3404710f1fb8f8c147f2eb8e79c6f61439c06f462e853f0b104a69bf9cd02d65':
+                fail(name, 'Unexpected font contents')
+            if not files.get('public/brand/fraunces-OFL.txt'):
+                fail(name, 'Missing font license')
+            continue
         if suffix in ('.png', '.webp'):
             valid = data.startswith(b'\x89PNG\r\n\x1a\n') if suffix == '.png' else data.startswith(b'RIFF') and data[8:12] == b'WEBP'
             if not valid:

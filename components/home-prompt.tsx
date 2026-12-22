@@ -28,9 +28,9 @@ export default function HomePrompt({shortcuts=false}:{shortcuts?:boolean}){
  return <div className="home-prompt">
   <div className="home-prompt-actions">
    <button type="button" className="tech-button home-prompt-button" onClick={()=>void copy()}>
-    {copied?<Check size={16} aria-hidden="true"/>:<Copy size={16} aria-hidden="true"/>}{copied?'Copied!':'Copy prompt'}
+    {copied?<Check size={16} aria-hidden="true"/>:<Copy size={16} aria-hidden="true"/>}{copied?'Copied!':shortcuts?'Copy prompt':'Copy general prompt'}
    </button>
-   <Link prefetch={false} className="home-browse" href="/tasks">Browse tasks <span aria-hidden="true">→</span></Link>
+   {shortcuts&&<Link prefetch={false} className="home-browse" href="/tasks">Browse tasks <span aria-hidden="true">→</span></Link>}
   </div>
   <span className="sr-only" role="status">{copied?'Prompt copied to clipboard.':error?'Copy failed. Select the prompt below to copy it manually.':''}</span>
   <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>

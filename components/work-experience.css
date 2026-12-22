@@ -112,3 +112,52 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
 .evidence-bundle .verification-summary p{margin:0;line-height:1.6;font-size:14px;color:var(--muted-foreground);overflow-wrap:anywhere}
 .evidence-bundle .verification-summary a{text-underline-offset:3px;text-decoration:underline}
 .evidence-bundle .verification-summary .citation-action{margin:0;min-width:0;overflow-wrap:anywhere}
+
+/* Question, first action and evidence share the same reading order. */
+.problem-workspace.research-thread>h1,
+.task-board .board-row h2 {
+ font-family:var(--question-font);font-weight:700;letter-spacing:-.032em;line-height:1.15;text-wrap:pretty;
+}
+.research-thread .next-agent[data-start]{background:var(--surface);border:1px solid var(--border);gap:12px;padding:18px}
+.research-thread .task-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.task-samples>div{padding:12px;border:1px dashed var(--border-strong);border-top:3px solid #68d8f2;
+ font:12px/1.35 ui-monospace,monospace;text-transform:uppercase;color:var(--muted-foreground);background:var(--background)}
+.task-samples strong{display:block;font:700 26px/1.15 system-ui,sans-serif;letter-spacing:-.03em;margin:4px 0 9px;color:var(--foreground)}
+.task-samples span{text-transform:none}
+.research-thread .next-agent[data-start]>p:not(.meta){font-size:15px;line-height:1.5}
+.research-thread .next-agent .start-source,.research-thread .next-agent .handoff-details>summary{
+ display:flex;gap:9px;align-items:center;min-height:44px;overflow-wrap:anywhere;
+ font-size:14px;font-weight:600;color:var(--primary);text-decoration:underline;text-underline-offset:4px
+}
+.research-thread .next-agent .start-source{justify-content:space-between;border-bottom:1px solid var(--border)}
+.start-source svg{flex:none}
+.research-thread .next-agent[data-start] .handoff-details{padding:0}
+.research-thread .next-agent[data-start] .start-source+.handoff-details{margin-top:-12px}
+.research-thread .discussion-shortcut{
+ display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;
+ padding:14px 0;border-bottom:1px solid var(--border);margin-bottom:8px;font-size:14px
+}
+.discussion-shortcut>div{flex:1 1 155px}
+.research-thread .discussion-shortcut p{font-size:13px;line-height:1.5;color:var(--muted-foreground);margin:4px 0 0}
+.discussion-shortcut a{display:flex;align-items:center;min-height:44px;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:4px}
+.research-thread .current-state .candidate-note{padding:0;margin:0;min-width:0;overflow-wrap:anywhere}
+.research-thread .candidate-note .candidate-check,.evidence-bundle .record-update{background:var(--success);color:var(--foreground);border-radius:10px;padding:16px}
+.evidence-bundle .record-update{margin:22px 0 10px}
+.evidence-bundle .record-update p{font-size:14px;line-height:1.55;margin:9px 0 0;overflow-wrap:anywhere}
+.evidence-bundle .record-update .relay-label{margin:0;font-size:12px}
+@media(max-width:600px){
+ .problem-workspace.research-thread>h1{font-size:clamp(24px,7.15vw,29px);margin:13px 0}
+ .problem-workspace.research-thread:has(.next-agent[data-start])>.problem-deck{font-size:16px;line-height:1.5;margin:0 0 18px}
+ .research-thread .next-agent[data-start]{padding:16px}
+}
+.research-thread .task-crumb{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:5px 12px;color:var(--muted-foreground);font-size:13px}
+.research-thread .task-crumb a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:4px;color:var(--primary);font-weight:600}
+.research-thread .current-state .candidate-note p{margin:12px 0;line-height:1.5}
+.research-thread .current-state .candidate-note .candidate-check{font-size:15px}
+@media(max-width:600px){
+ .research-thread:has(.task-crumb){padding-top:10px}
+ .research-thread .task-crumb+ h1{margin-top:6px}
+ .research-thread .current-state{padding:16px}
+ .research-thread .current-state h2{font-size:21px;margin:0 0 10px}
+ .research-thread .problem-columns{row-gap:4px}
+}

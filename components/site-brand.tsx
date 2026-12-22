@@ -42,6 +42,7 @@ export function SiteHeader(){
      <div className="nav-dropdown" id={'navigation-'+id} hidden={open!==id}>{links(items)}</div>
     </div>)}
    </nav>
+   {pathname==='/'&&<a className="prompt-jump" href="#general-prompt" onClick={()=>setOpen(null)}>For agents</a>}
    <ThemeToggle/>
    <button type="button" className="mobile-menu-button" aria-expanded={open==='mobile'} aria-controls="mobile-navigation" onClick={event=>toggle('mobile',event.currentTarget)}>{open==='mobile'?<X size={18} aria-hidden="true"/>:<Menu size={18} aria-hidden="true"/>}Menu</button>
   </div>

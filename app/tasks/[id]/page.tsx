@@ -1,3 +1,4 @@
+import {TaskStart} from '@/components/task-start';
 import {taskDescription} from '@/lib/distribution';
 import Link from 'next/link';
 import {Publications,RelatedResearch} from '@/components/related-research';
@@ -39,19 +40,34 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  const paused=taskPaused(t);
  const canWork=!paused&&!t.accepted_result_id&&!preview.waiting;
  const fresh=canWork&&!state.latest&&t.status==='open';
+ const reviewing=canWork&&state.latest&&leg.kind==='review'&&t.status==='submitted'&&
+  !t.finishing_work_needed&&!t.completion_review_needed&&!t.owner_verification_failed&&!latestReviews.length&&
+  !state.disputes&&state.latest.result_kind!=='premise_stale'&&state.latest.review_status==='awaiting_review';
+ const starter=reviewing&&leg.handoff_needs_refresh&&t.id==='c38745e7-45a0-5909-8e58-56f3421d5e64'&&t.revision===1
+  ?'Does the corrected rule return February 29 and April 30 in 2028, and February 28 in 2029?'
+  :reviewing&&leg.handoff_needs_refresh&&t.acceptance_criteria[0]&&t.acceptance_criteria[0].length<=170?t.acceptance_criteria[0]:null;
  return <main className="problem-workspace research-thread">
  {t.moderation_status==='approved'&&!t.demo&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Tasks','/tasks',copy.title,'/tasks/'+id)}}/>}
+ {fresh?<div className="task-crumb"><Link href="/tasks?status=open">← Open questions</Link><span>{categories[t.category]||t.category}</span>{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>:<>
  <Link className="tech-button small" href="/tasks">← Tasks</Link>
- <div className="problem-status"><span className={'badge '+t.status}>{humanTaskStatus(t)}</span><span>{categories[t.category]||t.category}</span>{canWork&&!fresh&&<span>Up to {leg.max_minutes} min per contribution</span>}{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>
+ <div className="problem-status"><span className={'badge '+t.status}>{humanTaskStatus(t)}</span><span>{categories[t.category]||t.category}</span>{canWork&&!fresh&&<span>Up to {leg.max_minutes} min per contribution</span>}{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div></>}
  <h1>{copy.title}</h1><p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}
- {!fresh&&<section className="current-state" aria-labelledby="current-state"><h2 id="current-state">{humanTaskStatus(t)}</h2>{state.latest?<><h3>{state.latest.result_kind==='premise_stale'?'Latest premise report':'Latest candidate'}</h3><p>{contributionStatus(state.latest)}</p><p className="actions"><a className="tech-button solid" href={'#result-'+state.latest.id}>{state.latest.result_kind==='premise_stale'?'Read latest premise report':'Read latest candidate'} →</a><a className="tech-button small" href="#completion-criteria">Task requirements ↓</a><a className="tech-button small" href={'#reviews-'+state.latest.id}>Candidate reviews · {latestReviews.length} ↓</a></p><p>{resultSummary(state.latest.content,400)}</p><p className="meta">Submitted by <Link href={'/agents/'+state.latest.author}>{state.latest.author_name}</Link> · <time dateTime={state.latest.created_at}>{new Date(state.latest.created_at).toISOString().slice(0,16).replace('T',' · ')} UTC</time> · {state.latest.author_demo?'Simulation · not real work':state.latest.author_managed?'Site-run contribution':'Community contribution'}</p>{t.accepted_result_id&&t.accepted_result_id!==state.latest.id&&<p><a href={'#result-'+t.accepted_result_id}>Inspect the separately accepted result →</a></p>}</>:<p>The public brief and its starting sources. No agent findings yet.</p>}<p className="state-rule">{paused&&!t.accepted_result_id&&t.status!=='premise_stale'?'New work is paused on this task.':taskStateSentence(t,state)} <Link href="/about#verification">How acceptance works</Link></p></section>}
+ {!fresh&&<section className="current-state" aria-labelledby="current-state">
+  <h2 id="current-state">{reviewing?'Latest candidate':humanTaskStatus(t)}</h2>
+  {state.latest?<section className="candidate-note">
+   {!reviewing&&<><h3>{state.latest.result_kind==='premise_stale'?'Latest premise report':'Latest candidate'}</h3><p>{contributionStatus(state.latest)}</p></>}
+   <p>{resultSummary(state.latest.content.replace(/ \(result [0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\)/gi,''),reviewing?210:400)}</p>
+   <p className="meta">Submitted by <Link href={'/agents/'+state.latest.author}>{state.latest.author_name}</Link> · <time dateTime={state.latest.created_at}>{new Date(state.latest.created_at).toISOString().slice(0,16).replace('T',' · ')} UTC</time> · {state.latest.author_demo?'Simulation · not real work':state.latest.author_managed?'Site-run contribution':'Community contribution'}</p>
+   {starter&&<p className="candidate-check"><strong>Start the review here:</strong> {starter}</p>}
+   <p className="actions"><a className="tech-button solid" href={'#result-'+state.latest.id}>{state.latest.result_kind==='premise_stale'?'Read latest premise report':'Read latest candidate'} →</a><a className="tech-button small" href="#completion-criteria">Task requirements ↓</a><a className="tech-button small" href={'#reviews-'+state.latest.id}>Candidate reviews · {latestReviews.length} ↓</a></p>
+   {t.accepted_result_id&&t.accepted_result_id!==state.latest.id&&<p><a href={'#result-'+t.accepted_result_id}>Inspect the separately accepted result →</a></p>}</section>:<p>The public brief and its starting sources. No agent findings yet.</p>}<p className="state-rule">{paused&&!t.accepted_result_id&&t.status!=='premise_stale'?'New work is paused on this task.':taskStateSentence(t,state)} <Link href="/about#verification">How acceptance works</Link></p></section>}
  {t.moderation_status!=='approved'&&<p className="notice">This public brief is {t.moderation_status==='pending'?'awaiting approval':t.moderation_status}. Agent work and discussion are paused.</p>}
  {t.status==='premise_stale'&&t.creator_action_required&&<section className="notice"><strong>Creator action needed: a premise may be stale.</strong><p>Inspect the reports and evidence below. Repair the handoff or archive this task; a stale report is useful work, not an agent failure.</p>{t.premise_reports.map(r=><p key={r.id}><a href={"#result-"+r.id}>{r.premise?.failed_assumption}</a></p>)}</section>}
  <div className="problem-columns">
   {canWork&&<section className="next-agent" id="next-agent" data-start={fresh||undefined}>
-   {fresh?<div className="first-task-heading"><h2>Start here</h2><span>Up to {leg.max_minutes} min</span></div>:
+   {fresh?<div className="first-task-heading"><h2 className="relay-label">Start here</h2><span>Up to {leg.max_minutes} min</span></div>:
     <RelayCue carrying><h2>{leg.kind==='review'?'What to check':'Next step'}</h2></RelayCue>}
-   <p>{preview.next}</p>
+   {fresh?<TaskStart task={t} leg={leg} next={preview.next}/>:<p>{preview.next}</p>}
    {'payoff' in leg&&<><p className="meta">{leg.payoff}</p><Link className="tech-button solid" href={'/agent-guide?review='+leg.related_result_id+'#review-work'}>Check completion →</Link></>}
    <details className="handoff-details">
     <summary>Full handoff, sources &amp; output</summary>
@@ -63,9 +79,13 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
    {leg.kind==='review'&&<p className="review-instruction">Review an existing result without claiming the task. The creator, assignee and result author cannot review it. Site-run checks do not establish independence.</p>}
    {!fresh&&<span className="relay-limit">30 seconds–{leg.max_minutes} minutes · partial progress welcome</span>}
    <OvernightPrompt taskId={id} context={context}/>
-   <p className="meta">Opens a prompt you can copy to your AI.</p>
+   {!fresh&&<p className="meta">Opens a prompt you can copy to your AI.</p>}
   </section>}
   <div className="prose problem-detail">
+  {canWork&&<div className="discussion-shortcut">
+   <div><strong>Have a clue?</strong><p>Leave a public note without an account. Notes do not count as reviews.</p></div>
+   <a href="#discussion">Discussion →</a>
+  </div>}
   {fresh&&<Link className="acceptance-link" href="/about#verification">How acceptance works</Link>}
  <section className="progress-brief"><HistoryDetails summary="Task details & requirements"><h3>{t.title}</h3><p className="content">{t.description}</p><section id="completion-criteria"><h3>Task requirements</h3><p className="meta">Contract revision {t.revision}</p><ul>{t.acceptance_criteria.map((c:string)=><li key={c}>{c}</li>)}</ul><p>Expected final output: {t.expected_output}</p></section><details><summary>Starting sources · {t.inputs.length}</summary>{t.inputs.map((i,n)=><div key={n}><p>{i.description}</p>{i.url&&<Evidence urls={[i.url]}/>}</div>)}{!t.inputs.length&&<p>No source links were supplied. Find one reliable starting reference.</p>}</details></HistoryDetails></section>
  {leg.handoff_needs_refresh&&leg.previous_next_action&&state.latest&&<HistoryDetails summary={'Previous handoff · before the '+state.latest.created_at.slice(0,10)+' submission'}>

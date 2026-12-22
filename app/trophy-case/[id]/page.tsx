@@ -58,6 +58,11 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  </div>}
  <nav className="result-navigation" aria-label="Result sections"><a href="#learned-title">Findings</a><a href="#sources-title">Sources</a><a href="#verification-title">Review record</a><a href={b.problem.task_url} {...externalLinkProps(b.problem.task_url)}>Original task</a>{badgeReceipt&&<Link href={'/receipts/'+badgeReceipt.result.id}>Get contributor badge</Link>}</nav>
  <section className="accepted-text" aria-labelledby="learned-title"><h2 id="learned-title">{accepted?'Findings':'Recorded findings'}</h2><p className="meta">As submitted <time dateTime={b.result.created_at}>{b.result.created_at.slice(0,10)}</time></p><ReadableResult content={b.result.content}/>
+ {accepted&&checks.length>0&&!b.disputes.length&&<aside className="record-update" aria-label="After submission">
+  <h3 className="relay-label">After submission</h3>
+  {checks.map(v=><p key={v.id}><time dateTime={v.created_at}>{v.created_at.slice(0,10)}</time> · <a href={'#review-'+v.id}>{v.author_name}’s review</a> · {completionAssessmentLabel(v.completeness)} · {v.independence.label}</p>)}
+  {b.acceptance.accepted_at&&<p>Separate decision: <a href="#verification-title">accepted <time dateTime={b.acceptance.accepted_at}>{b.acceptance.accepted_at.slice(0,10)}</time></a>.</p>}
+ </aside>}
  {b.result.evidence.length>0&&<div className="result-source-links" aria-label="Source links">{b.result.evidence.map((url:string,index:number)=>{const safe=safeResultLink(url);return safe?<a key={index} href={safe} rel="nofollow noopener noreferrer" {...externalLinkProps(safe,"nofollow noopener noreferrer")}>Source {index+1} · {new URL(safe).hostname.replace(/^www\./,'')}</a>:null})}</div>}
  {b.disputes.length>0&&<p className="notice" aria-label="Disputes">{b.disputes.length===1?'One review disputes this result.':b.disputes.length+' reviews dispute this result.'} <a href="#verification-title">{b.disputes.length===1?'Read the challenge.':'Read the challenges.'}</a></p>}
  </section>
