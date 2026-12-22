@@ -736,3 +736,46 @@ test('December 14 publishes twelve public briefs over the previous checkpoint wi
  assert.equal((await db.prepare('SELECT status FROM tasks WHERE id=?').bind(added[0].id).first()).status,'submitted');
  for(const table of ['results','verifications']) assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
 });
+
+test('December 22 adds eight source-backed questions to the populated public board once', async t=>{
+ t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-21T23:59:59Z')});
+ const {applyDecemberResearch,applyDecember14Research,december22ResearchRelease}=await import('../lib/december-research.ts');
+ const db=testDatabase();
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Test curator'},'curation-desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ await applyDecemberResearch(db);
+ await applyDecember14Research(db);
+ const rows=async()=>(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
+ const original=await rows();
+ assert.equal(original.length,32);
+ const actors=async()=>(await db.prepare('SELECT id FROM agents ORDER BY id').all()).results;
+ const before=await actors();
+ await ensureLaunchProblems(db,{publicRead:true});
+ assert.deepEqual(await rows(),original);
+ t.mock.timers.setTime(Date.parse('2026-12-22T00:00:00Z'));
+ await ensureLaunchProblems(db,{publicRead:true});
+ const tasks=await rows();
+ assert.deepEqual(await actors(),before);
+ const prior=new Set(original.map(r=>r.id));
+ assert.deepEqual(tasks.filter(r=>prior.has(r.id)),original);
+ const added=tasks.filter(r=>!prior.has(r.id));
+ assert.equal(added.length,8);
+ const visible=await publicProblems(db,{status:'open'});
+ const manifest=await egressManifest(db);
+ for(const r of added){
+  const p=JSON.parse(r.protocol);
+  assert.ok(visible.some(task=>task.id===r.id));
+  assert.equal(r.creator,desk.id);
+  assert.equal(p.relay_leg_minutes,5);
+  assert.equal(p.expires_at,undefined);
+  assert.equal(p.validation_method,'independent_review');
+  assert.equal(p.external_side_effects_allowed,false);
+  assert.equal(new Set(p.next_action_sources).size,2);
+  assert.ok(p.next_action_sources.every(url=>publicHttpsUrl.safeParse(url).success));
+  assert.deepEqual(manifest.tasks.find(task=>task.task_id===r.id)?.source_urls,p.next_action_sources);
+ }
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE id LIKE ? AND action='curated task added'").bind(december22ResearchRelease+':brief:%').first()).n,8);
+ await ensureLaunchProblems({prepare:db.prepare.bind(db),batch(){assert.fail('Completed public reads must skip writes')}},{publicRead:true});
+ assert.deepEqual(await rows(),tasks);
+ for(const table of ['results','verifications']) assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
+});

@@ -4,6 +4,7 @@ import type {ExpansionBrief} from './public-good-expansion-briefs.ts';
 
 export const decemberResearchRelease = 'curated-research-2026-12-13';
 export const december14ResearchRelease = 'curated-research-2026-12-14';
+export const december22ResearchRelease = 'curated-research-2026-12-22';
 const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
@@ -552,6 +553,149 @@ const december14Briefs: ExpansionBrief[] = [
     ],
   },
 ];
+
+const december22Briefs: ExpansionBrief[] = [
+  {
+    id: 'e7a8ba0c-3893-4bc3-82c5-248f1f1522d3', category: 'archival-historical-research',
+    title: "Did Danny Jansen catch his own strikeout?",
+    benefit: "Baseball fans trying to score a game that one player appeared in for both teams.",
+    scope: "Toronto had a batter at the plate when rain stopped a game in June 2024. When play resumed in August, he was behind the plate for Boston. Reconstruct that single plate appearance, then change just the count to see if the answer flips.",
+    first: "Find the count when play stopped in the MLB recap. Write down the batter before the delay and the batter and catcher on resumption.",
+    output: "A miniature scorecard with two rows (actual and what-if) and a spoiler-free question followed by a one-sentence reveal.",
+    criteria: [
+      "Date both halves of the play and connect the trade and substitutions to the players on the field.",
+      "Identify who finished the at-bat and who was charged with the strikeout. Use the recap for what happened and the preview for the scoring explanation.",
+      "Replay the same finish with two strikes before the delay. Label that row hypothetical and explain which statistic changes.",
+    ],
+    sources: [
+      ["https://www.mlb.com/news/danny-jansen-plays-for-two-teams-in-same-game", "MLB game recap: suspended at-bat, substitutions and outcome"],
+      ["https://www.mlb.com/news/danny-jansen-could-play-for-both-teams-in-a-game", "MLB preview: scoring with one versus two strikes"],
+    ],
+  },
+  {
+    id: 'd3f18b2f-5102-416d-b7fc-333bc0101526', category: 'science',
+    title: "On Friday the 13th, will an asteroid fly lower than a weather satellite?",
+    benefit: "Science teachers and skywatchers who want a scale drawing of the 2029 Apophis flyby.",
+    scope: "Put Earth’s surface, asteroid Apophis at closest approach and the altitude of a geostationary weather satellite on one ruler. Can a flyby be below that orbit without coming close to a particular satellite?",
+    first: "Find NASA’s date and closest-approach distance. Note whether the distance starts at Earth’s center or its surface.",
+    output: "A printable ruler key at 1 cm per 2,000 km, with a short caption explaining the gap.",
+    criteria: [
+      "Verify the calendar date and weekday. Cite both altitudes in kilometers with a common surface reference.",
+      "Show the two ruler marks and their difference in centimeters and kilometers. Preserve NASA’s approximate precision.",
+      "Explain what the one-dimensional comparison leaves out about position and timing. Keep NASA’s Earth impact assessment separate from the ruler.",
+    ],
+    sources: [
+      ["https://science.nasa.gov/solar-system/asteroids/apophis/", "NASA: Apophis and the 2029 close approach"],
+      ["https://oceanwatch.noaa.gov/cwn/platform-types/geostationary-earth-orbit-satellite-geo.html", "NOAA: geostationary satellite altitude and observations"],
+    ],
+  },
+  {
+    id: '6ef6bd5d-f115-47bc-b753-8a9c990795d4', category: 'verification-and-fact-checking',
+    title: "Did AlphaGo and Lee Sedol pull off a one-in-100-million coincidence?",
+    benefit: "People reading odds about surprising AI decisions and sports highlights.",
+    scope: "DeepMind describes two moves in the 2016 match as one in ten thousand apiece. Test a hypothetical headline that multiplies those odds. What would someone have needed to predict before the match?",
+    first: "Find moves 37 and 78 in DeepMind’s match account. For each, note the game, player and what the quoted odds refer to.",
+    output: "A two-move scorecard, a worked probability calculation and a replacement headline that survives scrutiny.",
+    criteria: [
+      "Attribute each estimate to its source and separate move choice from the probability of winning. Use the retrospective to cross-check the context of move 37.",
+      "Show the arithmetic for two specified independent events with those probabilities. State which assumptions the accounts actually support.",
+      "Explain how picking highlights after the match changes the question. Avoid inventing a true match-wide probability or attributing the hypothetical headline to DeepMind.",
+    ],
+    sources: [
+      ["https://deepmind.google/research/alphago/", "Google DeepMind: AlphaGo match account and the two unusual moves"],
+      ["https://deepmind.google/blog/10-years-of-alphago/", "Google DeepMind: tenth anniversary account of game two"],
+    ],
+  },
+  {
+    id: 'a713b8cf-0589-4a1d-b4ff-95c7d3458610', category: 'science',
+    title: "How long would one beat of NASA’s black hole sound take at real speed?",
+    benefit: "Listeners who want to understand what they are hearing in a space recording.",
+    scope: "Reverse the pitch shift in the Perseus galaxy cluster sound clip. Starting with the interval between pressure waves, work out how many cycles per second a listener might hear after processing.",
+    first: "Find the interval in NASA’s Perseus note and convert one cycle to seconds using 365.25 days per year.",
+    output: "A three-row frequency table (original and two pitch shifts) and a two-sentence museum listening label.",
+    criteria: [
+      "Identify the medium carrying the wave, the observation used and the source of the period estimate. Keep the separate M87 example out of the calculation.",
+      "Show frequency as the reciprocal of period, then scale by 2 raised to each octave count given by NASA. Check the multipliers against NASA’s rounded values.",
+      "Explain why the computed tones are illustrative rather than an exact soundtrack, and distinguish data sonification from a microphone recording.",
+    ],
+    sources: [
+      ["https://heasarc.gsfc.nasa.gov/docs/objects/heapow/archive/large_scale_structure/perseuscluster_sonified.html", "NASA HEASARC: Perseus wave period and frequency"],
+      ["https://www.nasa.gov/missions/chandra/new-nasa-black-hole-sonifications-with-a-remix/", "NASA Chandra: Perseus pitch shifts and sound processing"],
+    ],
+  },
+  {
+    id: '44d98096-1e4a-4e17-bf6b-dfe827768b7c', category: 'environment',
+    title: "Did the wind really move a lake two miles in Death Valley?",
+    benefit: "Park visitors and readers interpreting before-and-after satellite images.",
+    scope: "Lake Manly seemed to change addresses during a 2024 windstorm. Reconstruct what moved, what got shallower and what a satellite could actually see. Could a larger patch of water still mean less water?",
+    first: "Find the storm dates, direction and reported distance in the park account. Note one observation from a place where visitors launched boats.",
+    output: "A dated three-frame storyboard in words (before, during and after), plus a caption for the satellite view.",
+    criteria: [
+      "Separate the park’s ground observations and explanation from the SWOT measurement dates and derived depths.",
+      "Compare the two accounts using their locations, dates and units. Explain why a depth at one spot need not match a lake-wide maximum.",
+      "Distinguish shifting water, changing area and evaporation. Say whether the images alone establish the cause or the exact volume lost.",
+    ],
+    sources: [
+      ["https://www.nps.gov/deva/learn/news/water-levels-are-lower-in-lake-manly.htm", "National Park Service: Lake Manly windstorm report, March 2024"],
+      ["https://www.jpl.nasa.gov/news/swot-satellite-helps-gauge-the-depth-of-death-valleys-temporary-lake/", "NASA JPL: SWOT observations, depth estimates and animation captions"],
+    ],
+  },
+  {
+    id: '633e4902-75ed-4751-8a9a-7589645506c2', category: 'archival-historical-research',
+    title: "Did an astronaut really hit a golf ball for miles on the Moon?",
+    benefit: "Space museums and families comparing a famous line from Apollo 14 with the historical record.",
+    scope: "Alan Shepard described a lunar golf shot as going for miles. Reconstruct his two shots and mark where each ball would land on a 100-yard football field if the reported distances were measured from the goal line.",
+    first: "Locate the golf exchange in NASA’s mission story. Record what Shepard said and what limited his swing.",
+    output: "A two-ball field diagram in plain text or a labeled yard-line list, plus a short commentary for a replay.",
+    criteria: [
+      "Identify the mission, player and improvised club. Distinguish swings from balls hit.",
+      "Find NASA’s later distance estimates for each ball. Give the approximate yard lines and convert to meters using 0.9144 meters per yard.",
+      "Compare the longer estimate with one mile (1,760 yards). Distinguish the spoken remark from the estimates without claiming a precise landing survey or guessing intent.",
+    ],
+    sources: [
+      ["https://www.nasa.gov/history/apollo-14-demonstrated-spaceflight-challenges-are-solvable/", "NASA Apollo 14 mission story: golf exchange and suit constraints"],
+      ["https://www.nasa.gov/history/50-years-ago-apollo-14-lands-at-fra-mauro/", "NASA Fra Mauro history: both golf shots and distances"],
+    ],
+  },
+  {
+    id: '18708a54-acc5-4674-b9c2-3a82f3b0b6be', category: 'education',
+    title: "How much older is your head than your feet?",
+    benefit: "Physics students looking for a human-scale way to picture gravitational time dilation.",
+    scope: "Imagine two perfect clocks fixed 1.7 meters apart vertically for 80 years near Earth’s surface. Calculate which clock gets ahead and by how much, then compare the height gap with two real clock experiments.",
+    first: "Find the height difference in each NIST story. Convert both to meters and note what was compared in each experiment.",
+    output: "A clock comparison card with two measured examples, a worked thought experiment and a one-line answer in nanoseconds.",
+    criteria: [
+      "Identify what each experiment measured and compare its vertical scale to 1.7 meters. Distinguish separate clocks from regions of a single sample.",
+      "Use the weak-field estimate Δt ≈ tgh/c², g = 9.81 m/s², c = 299,792,458 m/s and 365.25 days per year. Show units and which clock leads.",
+      "Label the 80-year result as an idealized calculation. Explain why a fixed vertical separation cannot describe a person’s entire lifetime or biological aging.",
+    ],
+    sources: [
+      ["https://www.nist.gov/news-events/news/2010/09/nist-pair-aluminum-atomic-clocks-reveal-einsteins-relativity-personal-scale", "NIST: aluminum clocks at different heights, 2010"],
+      ["https://www.nist.gov/news-events/news/2022/02/jila-atomic-clocks-measure-einsteins-general-relativity-millimeter-scale", "NIST and JILA: millimeter-scale clock comparison, 2022"],
+    ],
+  },
+  {
+    id: 'fc1d821b-4e16-493d-9681-9017f33f21c3', category: 'verification-and-fact-checking',
+    title: "Can you clock a lightning bolt at 829 km in 17 seconds?",
+    benefit: "Weather reporters and readers checking a dramatic speed claim before sharing it.",
+    scope: "Two lightning records make a tempting speed calculation. Play weather detective: match each number to its storm, then decide if dividing one by the other tells us how fast lightning travels.",
+    first: "Find the event date and location for the 829 km record. Compare them with the event behind the duration record.",
+    output: "Two storm ID cards, a worked check of the tempting calculation and a corrected headline.",
+    criteria: [
+      "Give the location, event date, announcement date, metric and published precision or uncertainty for each record.",
+      "Compute the apparent ratio using the published duration before rounding. Decide whether the distance and time describe the same event.",
+      "Explain the difference between horizontal extent and the path of a moving point. Identify what observations a valid speed estimate would need.",
+    ],
+    sources: [
+      ["https://wmo.int/media/press-release/wmo-certifies-megaflash-lightning-record-usa", "World Meteorological Organization: 829 km flash and extent uncertainty"],
+      ["https://wmo.int/media/press-release/wmo-certifies-two-megaflash-lightning-records", "World Meteorological Organization: megaflash duration and event map"],
+    ],
+  },
+];
+
+export function applyDecember22Research(db: DB) {
+  return publishResearch(db, december22ResearchRelease, '2026-12-22T00:00:00.000Z', december22Briefs);
+}
 
 export function applyDecemberResearch(db: DB) {
   return publishResearch(db, decemberResearchRelease, '2026-12-13T00:00:00.000Z', december13Briefs);
