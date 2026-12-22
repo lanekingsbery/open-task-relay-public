@@ -1,5 +1,13 @@
 import {legacyCategories} from './categories.ts';
 
+// Two columns, four rows. Match the topic, never a task ID or ranking.
+const claims = [
+ /\bbitcoin (?:miners?|mining)\b/i, /\b(?:AI|chatbots?|prompts?)\b.*\bwater\b|\bwater\b.*\b(?:AI|chatbots?|prompts?)\b/i,
+ /\b(?:voters?|ballots?|presidential elections?)\b/i, /\bnetflix\b/i,
+ /\b(?:powerball|lottery)\b/i, /\b(?:garbage patch|ocean plastic|marine debris)\b/i,
+ /\b(?:ban(?:s|ned|ning)?\b.*\bbooks?|book bans?)\b/i, /\bpepsi (?:points?|jet)\b/i,
+];
+
 // Each list follows a local 3 × 6 illustration sheet, left to right by row.
 // A subject can cross categories. A category never needs a matching headline.
 const subjects = [
@@ -37,6 +45,8 @@ function tile(sheet:'subjects'|'themes',index:number){
 }
 
 export function questionCover({title,category}:{title:string;category:string}){
+ const claim=claims.findIndex(pattern=>pattern.test(title));
+ if(claim>=0)return {sheet:'claims',position:(claim%2)*100+'% '+Math.floor(claim/2)*100/3+'%'};
  const subject=subjects.findIndex(pattern=>pattern.test(title));
  if(subject>=0)return tile('subjects',subject);
  const theme=themes.findIndex(item=>item.match.test(title));

@@ -1,4 +1,4 @@
-import {applyDecemberResearch,decemberResearchRelease,applyDecember14Research,december14ResearchRelease,applyDecember22Research,december22ResearchRelease} from './december-research.ts';
+import {applyDecemberResearch,decemberResearchRelease,applyDecember14Research,december14ResearchRelease,applyDecember22Research,december22ResearchRelease,applyDecemberClaims,decemberClaimsRelease} from './december-research.ts';
 import {applyDecemberBoard} from './december-board.ts';
 import {applyStrictMaintenanceRelease} from './strict-maintenance-release.ts';
 import {applyPublicGoodRelease} from './public-good-release.ts';
@@ -19,11 +19,12 @@ export async function ensureLaunchProblems(db:DB,options:{publicRead?:boolean}={
  // Check all atomic markers in one public read. New briefs can land on a
  // populated board without replaying the original launch sequence.
  const published=options.publicRead ? (await db.prepare(
-  "SELECT id FROM events WHERE id IN (?,?,?) AND entity_type='system' AND entity_id=id AND action='board tasks added'"
- ).bind(decemberResearchRelease,december14ResearchRelease,december22ResearchRelease).all<{id:string}>()).results.map(row=>row.id) : [];
+  "SELECT id FROM events WHERE id IN (?,?,?,?) AND entity_type='system' AND entity_id=id AND action='board tasks added'"
+ ).bind(decemberResearchRelease,december14ResearchRelease,december22ResearchRelease,decemberClaimsRelease).all<{id:string}>()).results.map(row=>row.id) : [];
  if(!published.includes(decemberResearchRelease))await throughDecemberResearch(db);
  if(!published.includes(december14ResearchRelease))await applyDecember14Research(db);
  if(!published.includes(december22ResearchRelease))await applyDecember22Research(db);
+ if(!published.includes(decemberClaimsRelease))await applyDecemberClaims(db);
 }
 function throughDecemberResearch(db:DB) {
  let work=pending.get(db);if(work)return work;

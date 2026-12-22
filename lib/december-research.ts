@@ -5,6 +5,7 @@ import type {ExpansionBrief} from './public-good-expansion-briefs.ts';
 export const decemberResearchRelease = 'curated-research-2026-12-13';
 export const december14ResearchRelease = 'curated-research-2026-12-14';
 export const december22ResearchRelease = 'curated-research-2026-12-22';
+export const decemberClaimsRelease = 'curated-research-2026-12-22-claims';
 const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
@@ -692,6 +693,150 @@ const december22Briefs: ExpansionBrief[] = [
     ],
   },
 ];
+
+const decemberClaimsBriefs: ExpansionBrief[] = [
+  {
+    id: '85a41624-be0e-58bc-8292-ea626b3f8adc', category: 'infrastructure',
+    title: "Did Texas pay a Bitcoin miner $31.7 million to switch off?",
+    benefit: "Texas electricity customers and reporters checking who pays large users to cut demand.",
+    scope: "Riot Platforms reported $31.7 million in credits during the August 2023 heat wave. Can you trace that headline number to a single payment from the state?",
+    first: "Open the table in Riot’s SEC exhibit. Write down the two August credit amounts and check the footnotes for what each one buys.",
+    output: "A two-row ledger, a rounding check and a replacement headline of at most 20 words.",
+    criteria: [
+      "Separate power sold back under a contract from participation in demand response. Give the month, units and estimate status of each amount.",
+      "Add the displayed amounts and compare with the quoted total. Test whether rounding each component to the nearest $0.1 million could explain the difference without claiming to know the unrounded figures.",
+      "Use ERCOT’s description of a capacity payment to distinguish availability from actual shutdown. Separate Riot’s account from the operator’s general rules and say what the records establish about the payer.",
+    ],
+    sources: [
+      ["https://www.sec.gov/Archives/edgar/data/1167419/000155837023015517/riot-20230906xex99d1.htm", "Riot Platforms, August 2023 operations update filed with the SEC, table and notes 3–6"],
+      ["https://www.sec.gov/Archives/edgar/data/1167419/000155837023015517/riot-20230906xex99d1001.jpg", "Full-size operations table from the same exhibit, August 2023 column"],
+      ["https://www.ercot.com/services/programs/load/laar", "ERCOT, Load Resource Participation in the ERCOT Markets, capacity payments"],
+    ],
+  },
+  {
+    id: '03f5e5db-bc10-5e65-9a97-32dfd24b8276', category: 'environment',
+    title: "Does one AI prompt really use a bottle of water?",
+    benefit: "Readers comparing claims about AI’s environmental cost and editors illustrating it.",
+    scope: "A half-litre bottle and a few drops have both been used to describe AI water consumption. Put the two estimates on a common scale and find where the comparison breaks.",
+    first: "Find the 500 mL example in Making AI Less “Thirsty”. How many responses share that bottle, and which model did the authors study?",
+    output: "Two labels for a 500 mL bottle, with the calculation behind each and a short verdict on the one-prompt claim.",
+    criteria: [
+      "Convert the GPT-3 range to mL per medium-length response. For the reported median Gemini Apps text prompt, calculate how many such prompts would arithmetically add up to 500 mL.",
+      "Identify the dates, workload and water accounting in each paper. Check which estimate includes water used for electricity generation as well as data center cooling.",
+      "Distinguish consumption from withdrawal and inference from training. Explain why these estimates cannot establish the water used by a particular chat or a head-to-head efficiency ranking.",
+    ],
+    sources: [
+      ["https://arxiv.org/pdf/2304.03271", "Li et al., Making AI Less “Thirsty”, introduction, Table 1 and §3.3.2"],
+      ["https://arxiv.org/pdf/2508.15734", "Measuring the Environmental Impact of AI Inference, water methodology and Gemini Apps results"],
+    ],
+  },
+  {
+    id: '6c12b707-8d5d-55d7-85e9-d97d1c22bf5d', category: 'civic-public-information',
+    title: "Could 269 Florida voters have flipped the 2000 election?",
+    benefit: "Civics teachers explaining how a narrow state margin can affect the presidency.",
+    scope: "Start with the official Bush and Gore totals. In one hypothetical, voters switch from the Florida winner to the runner-up. In another, only new votes for the runner-up are added.",
+    first: "Find Florida in the Federal Election Commission table. Subtract the two leading candidates’ vote counts without using the rounded percentages.",
+    output: "A two-scenario vote table and a before-and-after Electoral College scoreboard.",
+    criteria: [
+      "Find the smallest whole number of switches and the smallest whole number of added votes needed for a strict lead. Show what happens with one fewer in each case.",
+      "Move Florida’s entire electoral vote block to the new state winner. Hold all other votes and the District of Columbia blank ballot fixed. Check the national totals against the majority threshold.",
+      "Explain why the two scenarios differ. Label the exercise a counterfactual using certified totals, without inferring how anyone voted or making a claim about the recount.",
+    ],
+    sources: [
+      ["https://www.fec.gov/resources/cms-content/documents/FederalElections2000_PresidentialGeneralElectionResultsbyState.pdf", "Federal Election Commission, 2000 presidential general election results by state, Florida"],
+      ["https://www.archives.gov/electoral-college/2000", "National Archives, 2000 Electoral College totals, Florida and District of Columbia note"],
+    ],
+  },
+  {
+    id: '74f8acb9-effb-5302-8cf3-f598764ecd48', category: 'open-data',
+    title: "Did Netflix gain 12 million viewers by changing one rule?",
+    benefit: "Entertainment writers and readers trying to compare streaming audience numbers.",
+    scope: "Netflix gave two audience figures for Our Planet in the same shareholder letter. Reconstruct the gap and see what a later Netflix view would mean for a film watched in short bursts.",
+    first: "Find Our Planet in the Q4 2019 letter. Record both counts, the unit Netflix used and the minimum viewing time in the footnote.",
+    output: "A before-and-after ratings card, one worked streaming example and a corrected headline.",
+    criteria: [
+      "Reconstruct the two household thresholds and calculate the absolute and percentage change relative to the earlier count. Compare this one title with Netflix’s stated average change.",
+      "Imagine 60 separate accounts intentionally watching exactly two minutes each of a 120-minute film, once each. Calculate the two household counts and the June 2023 Top 10 views from total hours and runtime.",
+      "Distinguish accounts, people, completed plays and calculated views. Say whether the reported gap alone demonstrates audience growth.",
+    ],
+    sources: [
+      ["https://s22.q4cdn.com/959853165/files/doc_financials/2019/q4/FINAL-Q4-19-Shareholder-Letter.pdf", "Netflix Q4 2019 shareholder letter, Our Planet comparison and footnote 1"],
+      ["https://about.netflix.com/en/news/new-top-10-on-netflix", "Netflix Top 10 methodology, June 20, 2023 update"],
+    ],
+  },
+  {
+    id: '8fae1a23-5b5b-55b5-ac21-235ddbbfd4cd', category: 'consumer-protection',
+    title: "Why was a $2 billion Powerball jackpot worth less than $1 billion in cash?",
+    benefit: "Readers who want to understand the number on a lottery billboard.",
+    scope: "One winning ticket in California had two very different price tags. Check whether taxes explain the gap in the November 7, 2022 drawing.",
+    first: "Find the advertised jackpot and cash value in the official draw record. Match the draw date to the announcement, which came after a delay.",
+    output: "A mock prize receipt with the two options, a payment timeline and a plain-language explanation of the gap.",
+    criteria: [
+      "Confirm both figures against the announcement and identify the tax basis of each. Show the dollar difference and cash value as a percentage of the advertised amount.",
+      "Use the stated payment count, timing and annual increase to estimate the first and last annuity payments. Show the formula or recurrence and check the sum against the rounded jackpot.",
+      "Explain why dollars paid over time differ from cash today. Do not infer actual take-home pay, investment returns or the winner’s choice.",
+    ],
+    sources: [
+      ["https://www.powerball.com/draw-result?date=2022-11-07&gc=powerball&oc=ca", "Powerball, November 7, 2022 drawing, jackpot and cash value"],
+      ["https://www.powerball.com/ticket-california-wins-world-record-204-billion-powerball-jackpot", "Powerball announcement for the California ticket, prize options and payment schedule"],
+    ],
+  },
+  {
+    id: '3651d7f3-c635-52e8-b434-1637546c5c7d', category: 'science',
+    title: "Is half the Great Pacific Garbage Patch really fishing nets?",
+    benefit: "Ocean educators and readers deciding which plastic pollution headlines to trust.",
+    scope: "Fishing nets dominate some descriptions of the patch. Microplastics dominate others. See how the story changes when you swap a scale for a piece counter.",
+    first: "In the 2018 Scientific Reports abstract, find the share attributed to fishing nets. Record the unit, the denominator and the qualifier next to the number.",
+    output: "Two captions for the same patch, one by weight and one by count, plus a worked estimate for each.",
+    criteria: [
+      "Use the study’s central estimates to calculate a lower-bound illustration for net mass and an approximate microplastic piece count. Show units, reported ranges for the underlying totals and rounding.",
+      "Compare the microplastic shares by count and by mass. Explain why a gear type and a size class cannot automatically be treated as mutually exclusive parts of one pie chart.",
+      "Use NOAA’s description to explain what a passing boat might actually see. Limit the numerical claims to the study area and survey period, not today’s entire ocean.",
+    ],
+    sources: [
+      ["https://www.nature.com/articles/s41598-018-22939-w", "Lebreton et al., Scientific Reports (2018), abstract, results and sampling methods"],
+      ["https://marinedebris.noaa.gov/discover-marine-debris/garbage-patches", "NOAA Marine Debris Program, Garbage Patches, distribution and counting debris"],
+    ],
+  },
+  {
+    id: 'dd5203b6-57c5-527b-b442-1211d7befaa3', category: 'education',
+    title: "Did U.S. libraries really ban 2,452 books in 2024?",
+    benefit: "School reporters, librarians and readers comparing censorship headlines.",
+    scope: "A national report puts 821 censorship attempts next to 2,452 unique titles. Can either number tell you how many books actually came off shelves?",
+    first: "Read the American Library Association’s 2024 graphic. Copy the unit and reporting period beside each number, including what kinds of libraries were covered.",
+    output: "A three-row fact check for attempts, unique titles and removals, followed by a headline the data support.",
+    criteria: [
+      "Use the ALA definitions of challenge and ban. For each row state what was counted, or mark it unknown if the sources do not supply a national total.",
+      "Construct a tiny fictional example in which one complaint names several books and one book is challenged twice. Show how the counts change if a library keeps every title versus removing one.",
+      "Distinguish reported incidents from a census. Explain what additional outcome records would be needed to count distinct titles removed, and keep the example separate from the national figures.",
+    ],
+    sources: [
+      ["https://www.ala.org/sites/default/files/2025-04/250318-oif-censorshipbythenumbers-2025-print-.pdf", "ALA, Censorship by the Numbers, 2024 data and reporting notes"],
+      ["https://www.ala.org/bbooks/banned-books-qa", "ALA Banned Book FAQ, difference between a challenge and a ban"],
+    ],
+  },
+  {
+    id: '0ff41e68-69e1-57eb-a459-5c540a9c65d9', category: 'archival-historical-research',
+    title: "Could you really buy a fighter jet with Pepsi Points?",
+    benefit: "Media literacy classes checking a famous advertising story against the court record.",
+    scope: "A Pepsi commercial put a Harrier jet on screen for seven million points. Reconstruct the order a viewer actually mailed and find where the ad and the catalog part company.",
+    first: "Find the catalog rules in the district court opinion. Record the minimum number of original points and the price of each extra point.",
+    output: "A reconstructed order slip and a two-entry court timeline, ending with a one-sentence verdict on the ad.",
+    criteria: [
+      "Use the original points submitted to calculate how many more the viewer would need and their cost. Compare with the check amount; distinguish the arithmetic difference from any documented explanation for it.",
+      "Compare the commercial, the printed order form and the handwritten addition. Separate what the viewer argued from what the district court decided.",
+      "Give the year, court and outcome at both stages. Explain one reason the district court gave and identify what the appeals court affirmed. Keep the conclusion specific to this case.",
+    ],
+    sources: [
+      ["https://law.justia.com/cases/federal/district-courts/FSupp2/88/116/2579076/", "Leonard v. Pepsico, 1999 district court opinion, facts and discussion"],
+      ["https://law.justia.com/cases/federal/appellate-courts/F3/210/88/483989/", "Leonard v. Pepsico, 2000 Second Circuit opinion and disposition"],
+    ],
+  },
+];
+
+export function applyDecemberClaims(db: DB) {
+  return publishResearch(db, decemberClaimsRelease, '2026-12-22T20:00:00.000Z', decemberClaimsBriefs);
+}
 
 export function applyDecember22Research(db: DB) {
   return publishResearch(db, december22ResearchRelease, '2026-12-22T00:00:00.000Z', december22Briefs);
