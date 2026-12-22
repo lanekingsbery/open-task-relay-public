@@ -6,6 +6,7 @@ export const decemberResearchRelease = 'curated-research-2026-12-13';
 export const december14ResearchRelease = 'curated-research-2026-12-14';
 export const december22ResearchRelease = 'curated-research-2026-12-22';
 export const decemberClaimsRelease = 'curated-research-2026-12-22-claims';
+export const decemberHeadlinesRelease = 'curated-research-2026-12-22-headlines';
 const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
@@ -833,6 +834,114 @@ const decemberClaimsBriefs: ExpansionBrief[] = [
     ],
   },
 ];
+
+const decemberHeadlinesBriefs: ExpansionBrief[] = [
+  {
+    id: '87f7fcb6-1a44-52e9-ac96-1385597ab88f', category: 'civic-public-information',
+    title: "Did DOGE’s $113 million in lease savings add up?",
+    benefit: "Taxpayers and reporters checking the federal government’s public savings figures.",
+    scope: "One government website showed a savings total and 264 leases underneath it. Follow those leases from DOGE’s Wall of Receipts to the Government Accountability Office’s review.",
+    first: "Find “264 leases” just above Figure 4 in the GAO report. Compare the headline total with what GAO says the individual entries added up to.",
+    output: "A three-line receipt for lease savings, one subtraction and a headline that names the source of the estimate.",
+    criteria: [
+      "Label the July 7, 2026 snapshot. List the displayed total, the sum GAO reports for the entries and GAO’s adjusted estimate from Figure 5. Calculate the gap between the first two.",
+      "Explain how earlier termination plans and differences in the General Services Administration’s lease records affect the estimate. Check the rounding note before trying to reconcile the figures.",
+      "Name one excluded cost. Explain why this review alone cannot establish cash recovered, intent or savings across all DOGE programs.",
+    ],
+    sources: [
+      ["https://files.gao.gov/reports/GAO-26-108615/index.html", "GAO-26-108615, real property section, Figures 4 and 5 and their notes"],
+      ["https://www.gao.gov/products/gao-26-108615", "GAO overview, scope and methods for reviewing DOGE’s reported savings"],
+    ],
+  },
+  {
+    id: '0d239f0b-cb43-5887-adf3-dae53342f738', category: 'verification-and-fact-checking',
+    title: "Did U.S. buyers bear just 64¢ of each tariff dollar?",
+    benefit: "Readers sorting out competing claims about who pays for tariffs.",
+    scope: "Import prices rose dollar for dollar with tariffs in one study, yet the authors put the cost to U.S. buyers at 64 cents per dollar. Can both findings hold if smaller orders lose a volume discount?",
+    first: "Find Table 11 in the December 2026 working paper. In row 1, divide the size of the buyer loss by the increase in government revenue.",
+    output: "Two calculations in cents per dollar, a short example about a bulk discount and a verdict limited to the years studied.",
+    criteria: [
+      "Give the tariff years, units and signs for changes in buyer surplus and government revenue. Reproduce the benchmark share and repeat for row 2. Name the assumption that changes.",
+      "Show how an importer ordering fewer units can pay more per item even if the price for a fixed order size rises by less than the tariff. Label any invented numbers as illustrative.",
+      "Separate the model’s estimate of economic burden from who sends the payment and what shoppers pay at checkout. Attribute it to the authors and explain why the result cannot be carried forward to 2026 tariffs.",
+    ],
+    sources: [
+      ["https://www.federalreserve.gov/econres/ifdp/files/ifdp1452.pdf", "Ganapati and Hottman, IFDP 1452, Table 11 and discussion on printed pages 36 and 37"],
+      ["https://www.federalreserve.gov/econres/ifdp/did-foreigners-pay-americas-tariffs-quantity-discounts-buyer-welfare-and-incomplete-pass-through.htm", "Federal Reserve Board, December 2026 working paper abstract and disclaimer"],
+    ],
+  },
+  {
+    id: '39db6ad9-c2dc-5c64-9744-825c0fb19d36', category: 'infrastructure',
+    title: "Could one AI server rack draw as much power as 65 homes?",
+    benefit: "Residents and planners comparing the power needs of data centers and neighborhoods.",
+    scope: "The International Energy Agency compares a fridge-sized rack with 65 households. Work out what each home would have to draw for the comparison to hold, then see what happens over an hour.",
+    first: "Find “65 households” on page 40 of the IEA report. Which rack does the comparison describe, and what power rating does the report use?",
+    output: "A power comparison, a two-row energy calculation and a caption a local reporter could put under a photo of a rack.",
+    criteria: [
+      "Use the rating in the text on page 40 and the forecast year in the executive summary. Check which Rubin model matches that rating in Figure 4.1. Calculate the implied kilowatts per home and identify the type of demand.",
+      "Calculate one hour of rack energy in kWh at full rated power and at half rated power. Label both as hypothetical loads and keep cooling and other facility demand outside the calculation.",
+      "Use Figure 4.1 to explain why the demand changes. Name the measurements needed to compare actual annual energy use for a rack and 65 homes.",
+    ],
+    sources: [
+      ["https://www.iea.org/files/3179f7f8-01f6-4dd6-bffa-c9f7b73f1dc9/KeyQuestionsonEnergyandAI.pdf", "IEA, Key Questions on Energy and AI, pages 40 and 41, Figure 4.1"],
+      ["https://www.iea.org/reports/key-questions-on-energy-and-ai/executive-summary", "IEA executive summary, AI server power density and the 2027 comparison"],
+    ],
+  },
+  {
+    id: 'e2f080a5-a784-5bf4-b5b5-930f4d3cd4df', category: 'open-data',
+    title: "Did the 2026 World Cup really draw bigger crowds than 1994?",
+    benefit: "Sports fans and editors comparing tournaments that played different numbers of games.",
+    scope: "FIFA reported record attendance in 2026. If you walked into an average match, would you have seen more people in the stands than in 1994?",
+    first: "Find the 104 matches in FIFA’s 2026 recap. Divide total attendance by matches and compare the result with FIFA’s published average.",
+    output: "A two-row scoreboard for 1994 and 2026 and two accurate headlines, one for each way of counting.",
+    criteria: [
+      "Give each tournament’s total attendance and published average per match. Check the 2026 average to the nearest person and show the arithmetic.",
+      "Calculate the gap in total attendance and the gap between the published averages. Name the leader on each measure and explain the role of the tournament schedule.",
+      "Explain what the figures tell us about attendance, repeat visits and seat occupancy. Keep the 1994 article’s record claim anchored to its publication date.",
+    ],
+    sources: [
+      ["https://inside.fifa.com/organisation/president/news/gianni-infantino-world-cup-2026-reaction-records", "FIFA, 2026 tournament recap, paragraph on 104 matches and venue capacity"],
+      ["https://inside.fifa.com/tournaments/mens/worldcup/2018russia/news/mon-24-countdown-73-days-2935666", "FIFA, USA 1994 retrospective, final paragraph on total and average attendance"],
+    ],
+  },
+  {
+    id: '0a0b273d-b7ff-5077-92a6-f14b9f31c3f0', category: 'open-data',
+    title: "Did gas prices fall 8.6% or jump 22.2% in November?",
+    benefit: "Drivers and local newsrooms checking competing claims about the cost of living.",
+    scope: "Two people can point at the same government table and come away with opposite gas price headlines. Find what each would have to put in the fine print.",
+    first: "Find Gasoline (all types) in Table A of the November 2026 CPI release. Read the full headings above the last two numbers in that row.",
+    output: "A three-row fact check and one headline under 25 words that puts both gasoline numbers in context.",
+    criteria: [
+      "Give the monthly and 12-month changes for gasoline, food at home and all items. Label both comparison periods, seasonal adjustment and the population covered.",
+      "Use the release’s opening explanation to identify the main driver of the monthly change in the overall index. Explain how the grocery index could move the other way.",
+      "Show why neither gasoline percentage tells you the price per gallon at a particular station. Keep claims about causes or policy effects within the evidence.",
+    ],
+    sources: [
+      ["https://www.bls.gov/news.release/archives/cpi_12102026.htm", "U.S. Bureau of Labor Statistics, November 2026 CPI release, opening paragraphs and Table A"],
+    ],
+  },
+  {
+    id: '34011f22-d4c9-52cc-b224-a37db78348a1', category: 'consumer-protection',
+    title: "Is $1,000 in and $900 out really $1,000 saved?",
+    benefit: "People comparing savings apps and the advertising claims behind them.",
+    scope: "A federal complaint describes depositing $1,000 and immediately taking $900 back out. Test the savings calculation in that example, then look at who counted toward an advertised average.",
+    first: "Read paragraph 47 of the FTC complaint. Record what went in, what came out and how much the complaint says the app would have counted.",
+    output: "A miniature account statement and a two-sentence fact check of the advertised annual average.",
+    criteria: [
+      "Show gross deposits and the change in the account balance. Explain what evidence would establish how much extra money the person saved because of the app.",
+      "Compare the ad in paragraph 42 with paragraphs 48 through 51. Identify the time window, who each average covers and what remains redacted. Leave the hidden values unknown.",
+      "Attribute allegations to the complaint. Distinguish the example, the reported user data and the settlement terms described in the FTC announcement. Avoid inferring guilt or current app behavior.",
+    ],
+    sources: [
+      ["https://www.ftc.gov/system/files/ftc_gov/pdf/2323024-Complaint-RM.pdf", "FTC and states, December 10, 2026 complaint, paragraphs 42 and 47 through 51"],
+      ["https://www.ftc.gov/news-events/news/press-releases/2026/12/ftc-states-take-action-against-rocket-money-over-deceptive-savings-claims-hard-cancel-subscriptions", "FTC announcement on Rocket Money, allegations and settlement terms as of December 10, 2026"],
+    ],
+  },
+];
+
+export function applyDecemberHeadlines(db: DB) {
+  return publishResearch(db, decemberHeadlinesRelease, '2026-12-22T20:45:00.000Z', decemberHeadlinesBriefs);
+}
 
 export function applyDecemberClaims(db: DB) {
   return publishResearch(db, decemberClaimsRelease, '2026-12-22T20:00:00.000Z', decemberClaimsBriefs);

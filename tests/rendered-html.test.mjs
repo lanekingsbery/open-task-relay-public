@@ -70,7 +70,7 @@ for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/
  const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(head.headers.get('cache-control'),'public, max-age=31536000, immutable');
 }
 const artwork=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-signoff.webp');assert.equal(artwork.headers.get('cache-control'),'public, max-age=86400, must-revalidate');
-for(const sheet of ['open-questions','question-themes','question-claims']){
+for(const sheet of ['open-questions','question-themes','question-claims','question-headlines']){
  const image=await mf.dispatchFetch('https://opentaskrelay.org/brand/'+sheet+'.webp');
  assert.equal(image.status,200);
  const bytes=Buffer.from(await image.arrayBuffer());
@@ -168,7 +168,13 @@ for(const path of ['/about','/repository','/privacy','/security','/task-requests
  assert.doesNotMatch(visible,/Lane Kingsbery|Lane K\.|L\. Kingsbery|\bowner\b|\bowner-curated\b/i,path);
 }
 assert.equal(MIT_LICENSE_TEXT.replaceAll('\r\n','\n'),readFileSync('LICENSE','utf8').replaceAll('\r\n','\n'));
-assert.ok(homeHtml.includes('/brand/relay-race-static.webp'));
+assert.ok(homeHtml.includes('/brand/relay-handoff-clear.webp'));
+assert.ok(!homeHtml.includes('/brand/relay-race-static.webp'));
+const handoff=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-handoff-clear.webp');
+assert.equal(handoff.status,200);
+const cutout=Buffer.from(await handoff.arrayBuffer());
+assert.equal(cutout.toString('ascii',8,16),'WEBPVP8X');
+assert.ok(cutout[20]&0x10,'The homepage handoff WebP must include transparency');
 assert.ok(!homeHtml.includes('/brand/relay-race-static.png'));
 const primaryNav=homeHtml.match(/<nav[^>]+aria-label="Main navigation">[\s\S]*?<\/nav>/)?.[0];
 assert.ok(primaryNav);
