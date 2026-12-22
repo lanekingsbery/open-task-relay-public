@@ -1,5 +1,10 @@
 import {legacyCategories} from './categories.ts';
 
+// One column, three rows. Order matches the investigation artwork.
+const investigations = [
+ /\bEpstein files\b/i, /\bJanuary 6\b.*\bpardons?\b/i, /\bAI\b.*\belectric bills?\b/i,
+];
+
 // Two columns, three rows. Keep the same order as the local illustration sheet.
 const headlines = [
  /\b(?:doge\b.*\bleases?|lease savings)\b/i, /\btariffs?\b/i,
@@ -56,6 +61,8 @@ export function questionCover({title,category}:{title:string;category:string}){
  if(claim>=0)return {sheet:'claims',position:(claim%2)*100+'% '+Math.floor(claim/2)*100/3+'%'};
  const headline=headlines.findIndex(pattern=>pattern.test(title));
  if(headline>=0)return {sheet:'headlines',position:(headline%2)*100+'% '+Math.floor(headline/2)*50+'%'};
+ const investigation=investigations.findIndex(pattern=>pattern.test(title));
+ if(investigation>=0)return {sheet:'investigations',position:'0% '+investigation*50+'%'};
  const subject=subjects.findIndex(pattern=>pattern.test(title));
  if(subject>=0)return tile('subjects',subject);
  const theme=themes.findIndex(item=>item.match.test(title));

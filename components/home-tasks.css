@@ -71,6 +71,7 @@
 .open-art .subjects { background-image: url('/brand/open-questions.webp'); }
 .open-art .claims { background-image: url('/brand/question-claims.webp'); background-size: 200% 400%; }
 .open-art .headlines { background-image: url('/brand/question-headlines.webp'); background-size: 200% 300%; }
+.open-art .investigations { background-image: url('/brand/question-investigations.webp'); background-size: 100% 300%; }
 .open-art .themes { background-image: url('/brand/question-themes.webp'); }
 .open-caption { display: flex; flex: 1; flex-direction: column; padding: 19px 21px 17px; overflow-wrap: anywhere; }
 .open-caption p { font-size: 12px; line-height: 1.4; color: var(--success-foreground); font-weight: 650; margin: 0 0 7px; }

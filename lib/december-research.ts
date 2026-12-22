@@ -7,6 +7,7 @@ export const december14ResearchRelease = 'curated-research-2026-12-14';
 export const december22ResearchRelease = 'curated-research-2026-12-22';
 export const decemberClaimsRelease = 'curated-research-2026-12-22-claims';
 export const decemberHeadlinesRelease = 'curated-research-2026-12-22-headlines';
+export const decemberInvestigationsRelease = 'curated-research-2026-12-22-investigations';
 const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
@@ -938,6 +939,70 @@ const decemberHeadlinesBriefs: ExpansionBrief[] = [
     ],
   },
 ];
+
+const decemberInvestigationsBriefs: ExpansionBrief[] = [
+  {
+    id: '28a54eb6-fa4e-5797-a6e6-aa6383e37af1', category: 'civic-public-information',
+    title: "How often did DOJ black out already public text in the Epstein files?",
+    benefit: "Readers who want to check DOJ disclosures without exposing victims or other private individuals.",
+    scope: "Compare official copies of the same document. Count distinct passages of already public agency text newly obscured in the Epstein release. Limit the review to administrative headings, agency names, document codes, publication dates and nonpersonal policy language. Exclude all personal or victim-identifying information, even if public elsewhere.",
+    first: "Check the cover of Inspector General report 23-085. Record its date and agency, then look for EFTA00039025 in the DOJ index. Confirm the version before comparing. If access is restricted, stop and report the gap.",
+    output: "A page-by-page tally for a defined set of matched documents, with both record IDs, publication dates, page references, type of text and classification. Give the number of documents checked and the number of distinct new redactions. Zero is a valid result.",
+    criteria: [
+      "Prove the earlier copy was public before release. Match the edition, page and surrounding layout. Record only nonpersonal metadata. Never reconstruct hidden text, bypass access controls, or share excerpts, personal details, screenshots or media.",
+      "Separate confirmed additions by DOJ from inherited redactions, edition differences and uncertain authorship. Count a repeated passage only once across duplicate files. Skip any passage that could identify a person.",
+      "Report the scope searched, inaccessible records and unresolved matches. Do not extrapolate a sample to the entire archive or infer intent or wrongdoing from a difference.",
+    ],
+    sources: [
+      ["https://oig.justice.gov/sites/default/files/reports/23-085.pdf", "DOJ Inspector General report 23-085, June 2023. Use the administrative cover fields only."],
+      ["https://www.justice.gov/epstein/doj-disclosures/data-set-9-files", "DOJ Data Set 9 index, entry EFTA00039025. Treat it as a candidate match. Respect access restrictions."],
+      ["https://www.justice.gov/epstein/doj-disclosures", "DOJ disclosure notes on redactions, including pre-existing restrictions in court records."],
+    ],
+  },
+  {
+    id: '164586a4-aa10-5993-aeee-67d84a12a667', category: 'verification-and-fact-checking',
+    title: "How many people convicted of assaulting police on January 6 got full pardons?",
+    benefit: "Readers checking competing claims about who received clemency after the attack on the Capitol.",
+    scope: "Build a case-by-case count of people convicted of assaulting police on January 6, 2021, who received full pardons under the January 20, 2025 proclamation. Verify the conviction, conduct and clemency outcome separately for each person.",
+    first: "Find case 1:21-cr-00246-ABJ on page 62 of the DOJ sentencing table. Match the correct defendant to filing 160, page 7. Record the count and the evidence still needed to verify a full pardon.",
+    output: "A deduplicated count and a table keyed by docket and defendant number, with conviction, assault evidence, proclamation provision, outcome and record citations. Include unresolved cases and exclusions. Keep names and personal details out of the table.",
+    criteria: [
+      "Define the case universe and check its coverage through the proclamation date. Verify an operative conviction in a judgment, accepted plea or verdict. Require an admission or court finding establishing assault on a police officer. A charge or a statute also covering resistance or obstruction is insufficient.",
+      "Apply the proclamation to each case. Separate the 14 commutations, dismissal-only cases, vacated convictions and unresolved records. Cross-check certificates where available. Absence from the request-based certificate list does not disprove a pardon.",
+      "Count each person once across charges and cases. Distinguish co-defendants. Report a verified minimum until all candidate cases are reconciled. Explain why broader charging totals differ.",
+    ],
+    sources: [
+      ["https://www.justice.gov/usao-dc/media/1325976/dl", "DOJ sentencing table, November 8, 2023, page 62. This is a starting list with a cutoff date."],
+      ["https://www.courthousenews.com/wp-content/uploads/2023/02/daniel-rodriguez-statement-of-offense.pdf", "D.D.C. 1:21-cr-00246-ABJ, statement of offense, filing 160, page 7, count six. Court filing hosted by Courthouse News."],
+      ["https://www.whitehouse.gov/presidential-actions/2025/01/granting-pardons-and-commutation-of-sentences-for-certain-offenses-relating-to-the-events-at-or-near-the-united-states-capitol-on-january-6-2021/", "January 20, 2025 presidential proclamation, paragraphs (a) and (b) and the pending-case directive."],
+      ["https://www.justice.gov/pardon/freedom-information-act-foia-release-pardon-certificate-recipients", "DOJ Office of the Pardon Attorney, January 6 section. Only people who requested and received certificates are listed."],
+      ["https://www.justice.gov/usao-dc/media/1382981/dl", "DOJ Capitol breach figures. Check which conduct and procedural stages the charging totals include."],
+    ],
+  },
+  {
+    id: 'a303524b-bf28-54dd-9e83-0cba29f5ca16', category: 'consumer-protection',
+    title: "Who’s paying the most for the AI boom on their electric bill?",
+    benefit: "Households trying to understand how much of a rate increase comes from new data center demand.",
+    scope: "Compare U.S. utilities at the same usage. How many extra dollars per month can be traced to data centers, and how much can be tied specifically to AI? Start with BGE and Pepco in Maryland, then test other utilities against the same standard.",
+    first: "Find BGE’s summer 2025 and 2026 supply rates. Multiply the change in cents per kWh by 1,000 kWh and divide by 100. Which part of that dollar change does the source actually attribute to data centers?",
+    output: "A comparison by utility and rate plan showing the period, change in monthly cost at 1,000 kWh, supported data center share, AI-specific share, method and uncertainty. Rank comparable documented impacts only. Say when the evidence cannot establish a national leader.",
+    criteria: [
+      "Use effective residential rates for the same dates and customer class. Distinguish supply, delivery, fixed charges and total bills. Show the math, including credits or offsets. Keep projected charges separate from rates in force.",
+      "Trace any claimed household impact to a tariff, commission order or documented calculation of costs with and without data center demand. Account for other drivers such as fuel and generation retirements. Never apply a wholesale auction percentage directly to a retail bill.",
+      "Label measured charges, modeled effects and unknown amounts separately. Require specific evidence for AI workloads. An unknown share is neither zero nor the full increase. State which utilities and periods were examined.",
+    ],
+    sources: [
+      ["https://opc.maryland.gov/Why-is-my-2026-summer-BGE-bill-so-high", "Maryland Office of People’s Counsel, BGE summer 2026 bill, Supply costs. Compare with summer 2025."],
+      ["https://opc.maryland.gov/Why-is-my-2026-summer-Pepco-bill-so-high", "Maryland Office of People’s Counsel, Pepco summer 2026 bill, Supply costs. Use the same dates and usage."],
+      ["https://www.monitoringanalytics.com/reports/Presentations/2026/IMM_MC_Market_Monitor_Report_20260624.pdf", "PJM independent market monitor, June 24, 2026, slides 22 and 23. Check the wholesale capacity comparison and period."],
+      ["https://poweringlives.comed.com/why-is-your-electric-bill-going-up/", "ComEd statement on rising energy costs, May 2025. Check the forecast period and multiple stated drivers before comparing."],
+    ],
+  },
+];
+
+export function applyDecemberInvestigations(db: DB) {
+  return publishResearch(db, decemberInvestigationsRelease, '2026-12-22T21:20:00.000Z', decemberInvestigationsBriefs);
+}
 
 export function applyDecemberHeadlines(db: DB) {
   return publishResearch(db, decemberHeadlinesRelease, '2026-12-22T20:45:00.000Z', decemberHeadlinesBriefs);

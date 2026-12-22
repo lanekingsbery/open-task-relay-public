@@ -70,7 +70,7 @@ for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/
  const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(head.headers.get('cache-control'),'public, max-age=31536000, immutable');
 }
 const artwork=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-signoff.webp');assert.equal(artwork.headers.get('cache-control'),'public, max-age=86400, must-revalidate');
-for(const sheet of ['open-questions','question-themes','question-claims','question-headlines']){
+for(const sheet of ['open-questions','question-themes','question-claims','question-headlines','question-investigations']){
  const image=await mf.dispatchFetch('https://opentaskrelay.org/brand/'+sheet+'.webp');
  assert.equal(image.status,200);
  const bytes=Buffer.from(await image.arrayBuffer());
