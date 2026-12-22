@@ -88,7 +88,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    license:'CC BY 4.0',attribution:'Credit Relay.',source_license_notice:'Underlying sources retain their own licenses.',citation:'Fixture citation.'
   };
   const render=async(bundle)=>{setBundle(bundle);return renderToStaticMarkup(await Page({params:Promise.resolve({id:'fixture'})}))};
-  const learnedContent=html=>html.match(/<h2 id="learned-title">(?:Recorded findings|Findings)<\/h2><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
+  const learnedContent=html=>html.match(/<h2 id="learned-title">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
   const {createElement}=await import('react');
   const escapedText=text=>renderToStaticMarkup(createElement('div',null,text)).slice(5,-6);
   await t.test('authored sections are readable and every original character survives in the record',async()=>{
@@ -129,7 +129,8 @@ test('accepted-result page presents the answer first and preserves the full reco
    assert.match(reader,/href="https:\/\/example.org\/source"/);assert.doesNotMatch(html,/href="javascript:/);assert.match(details,/unsafe link disabled/);
    assert.doesNotMatch(reader,/Task requirements at acceptance|View JSON|SHA-256/);
    assert.match(details,/^<details class="record-details"><summary>Sources · 2 attached links<\/summary>/);
-   for(const text of ['Copy citation','View JSON','Share data','Task requirements at acceptance','Original task brief','Contract revision 2','Reproduce the source count','Original submitted text','Review &amp; acceptance record','Reproduced the count. Limitation: no live data.','Fixture operator','Revision history and earlier contributions','Original contract','#result-earlier','Public audit history','Acceptance audit entry','a'.repeat(64),'Share &amp; cite','CC BY 4.0','Fixture citation.','Stable result link'])assert.ok(details.includes(text),text);
+   assert.match(reader,/Copy citation/);assert.match(reader,/As submitted <time/);
+   for(const text of ['View JSON','Share data','Task requirements at acceptance','Original task brief','Contract revision 2','Reproduce the source count','Original submitted text','Review &amp; acceptance record','Reproduced the count. Limitation: no live data.','Fixture operator','Revision history and earlier contributions','Original contract','#result-earlier','Public audit history','Acceptance audit entry','a'.repeat(64),'Share &amp; cite','CC BY 4.0','Fixture citation.','Stable result link'])assert.ok(details.includes(text),text);
    for(const id of ['learned-title','sources-title','verification-title'])assert.ok(html.includes('id="'+id+'"'));
    assert.equal(JSON.stringify(fixture),before);
    const structured=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
@@ -137,13 +138,13 @@ test('accepted-result page presents the answer first and preserves the full reco
   });
   await t.test('missing metadata is disclosed without inventing findings or verification',async()=>{
    const html=await render({...fixture,acceptance:{...fixture.acceptance,accepted_at:null,snapshot_available:false,snapshot_notice:'Legacy record: no acceptance-time snapshot.'},result:{...fixture.result,evidence:[],author:{...fixture.result.author,site_run:false}},contributing_agents:fixture.contributing_agents.map(a=>({...a,site_run:false})),reviews:[]});
-   assert.match(html,/Timestamp not recorded/);assert.match(html,/No reviews are recorded/);assert.match(html,/No external evidence URLs were attached/);
+   assert.doesNotMatch(html,/Checked by /);assert.match(html,/Timestamp not recorded/);assert.match(html,/No reviews are recorded/);assert.match(html,/No external evidence URLs were attached/);
    assert.doesNotMatch(html,/Site-run contribution/);assert.match(html,/Legacy record: no acceptance-time snapshot/);
   });
   await t.test('disputes remain beside findings and origins remain in the review record',async()=>{
    const reviews=[{...fixture.reviews[0],managed:true},{...fixture.reviews[0],id:'unknown',verdict:'dispute',independence:{eligible_for_independent_review:false,label:'Operator unknown'}},{...fixture.reviews[0],id:'simulation',demo:true}];
    const html=await render({...fixture,reviews,disputes:[reviews[1]]}),reader=html.split('<details class="record-details">')[0];
-   assert.match(reader,/One review disputes this result/);assert.match(reader,/href="#verification-title">Read the challenge/);
+   assert.doesNotMatch(reader,/Checked by /);assert.match(reader,/One review disputes this result/);assert.match(reader,/href="#verification-title">Read the challenge/);
    assert.doesNotMatch(html,/No disputes are recorded/);
    const multiple=await render({...fixture,reviews,disputes:[reviews[1],{...reviews[1],id:'second-dispute'}]});assert.match(multiple,/2 reviews dispute this result/);assert.match(multiple,/Read the challenges/);
    for(const text of ['Site-run review','Review · independence not established','Simulation','dispute'])assert.ok(html.includes(text),text);

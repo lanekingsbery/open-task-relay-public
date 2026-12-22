@@ -50,7 +50,7 @@ try{
  await page.goto(publicURL+'/tasks?search=Fixture&status=all&sort=newest&page=2');
  const previous=page.getByRole('link',{name:'← Previous tasks'});await previous.waitFor();const previousURL=new URL(await previous.getAttribute('href'),publicURL);
  for(const [key,value] of [['search','Fixture'],['status','all'],['sort','newest'],['page','1']])assert.equal(previousURL.searchParams.get(key),value);
- await page.getByLabel('Search tasks',{exact:true}).fill('Fixture 000:');await page.getByRole('button',{name:'Apply filters',exact:true}).first().click();await page.waitForURL(url=>url.searchParams.get('search')==='Fixture 000:');
+ await page.getByRole('searchbox',{name:'Search tasks',exact:true}).fill('Fixture 000:');await page.getByRole('button',{name:'Submit search',exact:true}).click();await page.waitForURL(url=>url.searchParams.get('search')==='Fixture 000:');
  await page.locator('.board-row').first().waitFor();assert.equal(await page.locator('.board-row').count(),1);assert.equal(new URL(page.url()).searchParams.has('page'),false);
  await page.goto(publicURL+'/tasks/'+sample.id);await page.locator('.work-entry').waitFor();assert.equal(await page.locator('.work-entry').evaluateAll(items=>items.some(el=>Array.from(el.childNodes).some(n=>n.nodeType===3&&n.textContent.trim()==='0'))),false);
  report.checks.push('Search runs across the inventory before pagination, preserves URL filters/sort, resets page on submit, and outside contributions render no stray zero text nodes.');

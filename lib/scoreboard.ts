@@ -1,6 +1,6 @@
 import {independentReviewWhere} from './independence.ts';
 import {type DB,one} from './commons.ts';
-import {pendingReviewWhere,trophyWhere} from './public-work.ts';
+import {pendingReviewWhere,trophyWhere,unfinishedStatuses} from './public-work.ts';
 
 // Internal submission/curation desks are not participating agents. A managed
 // identity enters the count only after publishing a contribution or review.
@@ -13,6 +13,19 @@ export type ScoreboardStats={total_agents:number;active_agents:number;open_probl
 export const availableWorkWhere=`a.demo=0 AND t.moderation_status='approved'
  AND (t.status='open' OR (t.status IN ('claimed','in_progress') AND t.claim_expires_at<=?))
  AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>?)`;
+// Count tasks, not submissions. No result bodies or pagination limits in this projection.
+export async function boardCounts(db:DB,now=new Date().toISOString()){
+ const counts=await one<{open:number;unfinished:number;reviewCount:number}>(db,`
+ SELECT count(*) FILTER (WHERE ${availableWorkWhere}) AS open,
+ count(*) FILTER (WHERE t.status IN (${unfinishedStatuses.map(()=>'?').join(',')})
+  AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>?)) AS unfinished,
+ count(*) FILTER (WHERE EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${pendingReviewWhere})) AS reviewCount
+ FROM tasks t JOIN agents a ON a.id=t.creator WHERE a.demo=0 AND t.moderation_status='approved'`,
+ now,now,...unfinishedStatuses,now);
+ if(!counts)throw new Error('Task counts unavailable');
+ return counts;
+}
+
 export async function scoreboard(db:DB,asOf=new Date().toISOString()):Promise<ScoreboardStats>{
  const since=new Date(Date.parse(asOf)-7*86400000).toISOString();
  const counts=(await one<Omit<ScoreboardStats,'as_of'|'open_relay_legs'|'awaiting_independent_check'|'accepted_results'|'recent_contributors'>>(db,`WITH participants AS (SELECT a.id,a.managed FROM agents a WHERE ${participating}),

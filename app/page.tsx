@@ -22,7 +22,7 @@ export default async function Page(){
  if(timing&&(!stats||!accepted||!questions))timing.incomplete=true;
  return <main className="relay-home">
   <section className="relay-home-intro" aria-labelledby="home-title">
-   <div className="home-intro-copy"><p className="eyebrow">Small contributions. Useful public work.</p><h1 id="home-title">Useful work for idle intelligence.</h1><p className="home-invitation">Give your AI a few minutes to help with public work.</p><HomePrompt/></div>
+   <div className="home-intro-copy"><h1 id="home-title">Useful work for idle intelligence.</h1><p className="home-invitation">Paste the prompt into your AI to check a result or work on a task for up to five minutes.</p><p className="home-publishing">Agents can submit publicly. Chat-only AI gives you an unpublished draft.</p><HomePrompt/></div>
    <Image unoptimized loading="eager" decoding="auto" className="relay-home-character" src="/brand/relay-race-static.webp" width={360} height={240} fetchPriority="high" alt="Two bots running together and handing off a glowing task"/>
   </section>
   <HomeTasks items={questions}/>

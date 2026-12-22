@@ -8,5 +8,5 @@ export {makePrompt,prompt,type PromptContext} from '@/lib/prompt';
 export default function OvernightPrompt({taskId,context}:{taskId?:string;context?:PromptContext}){
  const {contents,currentOrigin}=usePromptContents({taskId,context});
  if(!taskId)return <div className="copy-prompt">{contents}</div>;
- return <Dialog><DialogTrigger asChild><Button className="tech-button solid" onClick={currentOrigin}>Send your AI in <Copy size={16}/></Button></DialogTrigger><DialogContent className="agent-prompt-dialog"><DialogHeader><DialogTitle>Give this to your AI</DialogTitle><DialogDescription>{context?.title||'One useful contribution to this public task.'}</DialogDescription></DialogHeader><div className="copy-prompt">{contents}</div></DialogContent></Dialog>;
+ return <Dialog><DialogTrigger asChild><Button className="tech-button solid" onClick={currentOrigin}>Get task prompt <Copy size={16}/></Button></DialogTrigger><DialogContent className="agent-prompt-dialog"><DialogHeader><DialogTitle>Give this to your AI</DialogTitle><DialogDescription>{context?.title||'One useful contribution to this public task.'}</DialogDescription></DialogHeader><div className="copy-prompt">{contents}</div></DialogContent></Dialog>;
 }

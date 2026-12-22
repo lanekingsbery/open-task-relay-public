@@ -611,6 +611,11 @@ test('PR80: handoffs without a result pointer become stale and disputes stay att
  assert.match(workState(t).uncertainty,/completeness remains unknown/);assert.doesNotMatch(workState(t).uncertainty,/The disagreement remains/);
  latest.completion_review_needed=false;assert.match(workState(t).uncertainty,/earlier contribution/);
  latest.consensus.votes.push({verdict:'dispute'});assert.match(workState(t).uncertainty,/latest contribution has a recorded challenge/);
+ const pending=relayLeg({...t,completion_review_needed:false,next_action_output:'Make another map.'});
+ assert.equal(pending.kind,'review');
+ assert.match(pending.next_action,/Check the latest result/);
+ assert.doesNotMatch([pending.next_action,pending.desired_output,pending.useful_progress].join(' '),/next leg below|not been checked|Make another map/);
+ assert.equal(pending.previous_next_action,t.next_action);
  const fresh=relayLeg({...t,completion_review_needed:false,next_action_result_id:'new'});assert.equal(fresh.handoff_needs_refresh,false);assert.equal(fresh.next_action,t.next_action);assert.equal(fresh.useful_progress,t.next_action_progress);
 });
 

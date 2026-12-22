@@ -1,6 +1,6 @@
 'use client';
 
-import {useRef,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,Clock3,Shuffle} from 'lucide-react';
 import Link from 'next/link';
 import type {OpenQuestion} from '@/lib/homepage-tasks';
@@ -28,24 +28,51 @@ function shelfPosition(list:HTMLUListElement,count:number){
 export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
  const shelf=useRef<HTMLUListElement>(null);
  const [mix,setMix]=useState<{source:OpenQuestion[];cards:OpenQuestion[];turn:number}|null>(null);
+ const [visible,setVisible]=useState<{first:number;step:number}|null>(null);
  const [message,setMessage]=useState('');
  const cards=mix&&mix.source===items?mix.cards:items;
  const count=cards?.length??0;
+
+ // Keep every link in the server HTML. After hydration, tab through just
+ // the displayed cards; the buttons and swipe still reach every group.
+ useEffect(()=>{
+  const list=shelf.current;
+  if(!list||!cards||count<2)return;
+  let timer:number;
+  function sync(announce:boolean){
+   if(!list||!cards)return;
+   const {first,step}=shelfPosition(list,count);
+   setVisible({first,step});
+   const titles=cards.slice(first,first+step).map(card=>card.title).join(' ');
+   setMessage(previous=>announce||previous?titles:'');
+  }
+  function settle(){
+   window.clearTimeout(timer);
+   timer=window.setTimeout(()=>sync(true),100);
+  }
+  const observer=new ResizeObserver(()=>sync(false));
+  observer.observe(list);
+  observer.observe(list.children[0]);
+  list.addEventListener('scroll',settle,{passive:true});
+  return()=>{window.clearTimeout(timer);observer.disconnect();list.removeEventListener('scroll',settle)};
+ },[cards,count]);
 
  function move(direction:number){
   const list=shelf.current;
   if(!list||!cards||count<2)return;
   const {first,end,step,stride}=shelfPosition(list,count);
   const next=direction>0?(first>=end?0:Math.min(end,first+step)):(first<=0?end:Math.max(0,first-step));
+  setVisible({first:next,step});
   list.scrollTo({left:next*stride});
   setMessage(cards.slice(next,next+step).map(card=>card.title).join(' '));
  }
 
  function shuffle(){
   if(!shelf.current||!cards||!items||count<2)return;
-  const {first}=shelfPosition(shelf.current,count);
+  const {first,step}=shelfPosition(shelf.current,count);
   const next=shuffled(cards,cards[first]);
   // A fresh scroll container prevents snap anchoring to the old leading card.
+  setVisible({first:0,step});
   setMix({source:items,cards:next,turn:(mix?.turn??0)+1});
   setMessage('Shuffled. First up: '+next[0].title);
  }
@@ -61,10 +88,10 @@ export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
   </div>
   <span className="sr-only" role="status">{message}</span>
   {cards&&count>0?<ul key={mix?.turn??0} ref={shelf} className="open-cards" aria-label="Available tasks">
-   {cards.map(item=>{
+   {cards.map((item,index)=>{
     const cover=questionCover(item);
     return <li key={item.id}>
-    <Link href={'/tasks/'+item.id} prefetch={false} onFocus={event=>{
+    <Link href={'/tasks/'+item.id} prefetch={false} tabIndex={count>1&&visible&&(index<visible.first||index>=visible.first+visible.step)?-1:undefined} onFocus={event=>{
      const link=event.currentTarget;
      if(!link.matches(':focus-visible')||!shelf.current)return;
      const bounds=shelf.current.getBoundingClientRect(),rect=link.getBoundingClientRect();
