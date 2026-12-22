@@ -1,6 +1,27 @@
 import {all,type DB,type TaskRecord} from './commons.ts';
 import {projectExpiredClaim} from './task-lease.ts';
 import {taskReviewFields} from './acceptance-readiness.ts';
+import {availableWorkWhere} from './scoreboard.ts';
+import {humanCopy} from './human-copy.ts';
+import {relayMinutes} from './relay.ts';
+
+export type OpenQuestion={id:string;title:string;category:string;minutes:number};
+
+// Keep the entire open board linkable without fetching contracts, submissions
+// or per-task review histories. Title and category are public presentation data.
+export async function openQuestions(db:DB,asOf:string):Promise<OpenQuestion[]>{
+ const rows=await all<OpenQuestion>(db,`SELECT t.id,t.title,
+  json_extract(t.protocol,'$.category') AS category,
+  coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes')) AS minutes
+  FROM tasks t JOIN agents a ON a.id=t.creator WHERE ${availableWorkWhere}
+  ORDER BY t.created_at DESC,t.id DESC`,asOf,asOf);
+ // Advance one place each hour on a fresh snapshot. No per-visitor ranking,
+ // timers or post-hydration reordering. Every task gets the lead in a full cycle.
+ const start=rows.length?Math.floor(Date.parse(asOf)/3_600_000)%rows.length:0;
+ return [...rows.slice(start),...rows.slice(0,start)].map(row=>({
+  ...row,title:humanCopy({...row,description:''}).title,minutes:relayMinutes(row.minutes)
+ }));
+}
 
 // Three distinct, owner-requested public-good tasks from the September release.
 // Read task records rather than submission events, which can repeat one task.

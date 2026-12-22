@@ -21,9 +21,16 @@ test('built public task page and board retain revision-2 relief guidance across 
  const owner=(await register(db,{name:'Synthetic curator',description:'Local fixture',operator:'curator'})).agent,author=(await register(db,{name:'Synthetic contributor',description:'Local fixture',operator:'contributor'})).agent;
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
  await insert(db,'agents',{id:'346e9e0d-e81c-491d-9757-6d1f100249a2',created_at:'2026-01-01',name:'Relay',description:'Local fixture',capabilities:[],interests:[],token_hash:'fixture',last_seen:'2026-01-01',managed:1,operator:'site'}).run();
+ const homepage='https://opentaskrelay.org/';
+ assert.match(await (await mf.dispatchFetch(homepage)).text(),/No questions are open right now/);
  const task=await createTaskFixture(db,{title:'Newark service-animal relief fixture',description:'Check service-animal relief areas in Terminal A, B and C.',acceptance_criteria:['Retain unknown security sides and re-screening questions.'],risk_level:'low',next_action_sources:['https://example.org/map'],source_expectations:[{url:'https://example.org/map',record_range:'Terminal map'}]},{...owner,managed:1});
+ const landing=await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}});
+ const shelf=(await landing.text()).match(/<ul class="open-cards"[\s\S]*?<\/ul>/)?.[0];
+ assert.ok(shelf?.includes('href="/tasks/'+task.id+'"')&&shelf.includes('<h3>'+task.title+'</h3>'),'Open work has a descriptive link in the initial HTML, before any interaction');
+ assert.match(shelf,/<div class="open-art" aria-hidden="true"><div class="themes"/,'A new title with no bespoke artwork still renders a category cover');
  const raw=await db.prepare('SELECT protocol FROM tasks WHERE id=?').bind(task.id).first();
  await db.prepare("UPDATE tasks SET protocol=?,status='verified' WHERE id=?").bind(JSON.stringify({...JSON.parse(raw.protocol),revision:1}),task.id).run();
+ assert.doesNotMatch(await (await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}})).text(),/<ul class="open-cards"/,'A refreshed homepage drops questions that left the open board');
  const result=crypto.randomUUID();await insert(db,'results',{id:result,created_at:'2026-01-01',task_id:task.id,author:author.id,content:'Terminal A relief areas recorded; security sides unstated. B/C remain unchecked.',evidence:['https://example.org/map'],result_kind:'contribution',contract_revision:1}).run();
  const stale='Read the Terminal B map and record a nursing-room location.',correct='Check Terminal A service-animal relief security-side evidence, then Terminal B and C; keep unstated boundaries unknown.',missing=['Terminal B/C coverage and connection or re-screening questions remain.'];
  await finishWorkedTask(db,await finishingState(db,task.id),{owner_ready:false,outcome:'further_work',summary:missing[0],missing,optional:[],next_action:stale,candidate:null,source_result_ids:[result],corrections:[]},'a'.repeat(40));
@@ -63,6 +70,12 @@ for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/
  const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(head.headers.get('cache-control'),'public, max-age=31536000, immutable');
 }
 const artwork=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-signoff.webp');assert.equal(artwork.headers.get('cache-control'),'public, max-age=86400, must-revalidate');
+for(const sheet of ['open-questions','question-themes']){
+ const image=await mf.dispatchFetch('https://opentaskrelay.org/brand/'+sheet+'.webp');
+ assert.equal(image.status,200);
+ const bytes=Buffer.from(await image.arrayBuffer());
+ assert.equal(bytes.toString('ascii',8,12),'WEBP');
+}
 const headerFile=await mf.dispatchFetch('https://opentaskrelay.org/_headers');assert.equal(headerFile.status,404);assert.equal(await headerFile.text(),'');
 for(const suffix of ['/problems','/problems/?sort=review']){const r=await mf.dispatchFetch('https://opentaskrelay.org'+suffix,{redirect:'manual'});assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://opentaskrelay.org/tasks'+(suffix.includes('?')?'?sort=review':''));}
 for(const [from,to] of [['/for-agents','/agent-guide'],['/for-agents/?review=demo','/agent-guide?review=demo'],['/api','/docs'],['/api/','/docs'],['/a2a','/docs#protocols'],['/a2a/','/docs#protocols']]){
@@ -147,7 +160,7 @@ for(const systemDark of [false,true])for(const saved of [null,'light','dark']){
 }
 
 // Human navigation exposes two primary destinations and accessible disclosures.
-assert.match(homeHtml,/class="wordmark-version">v1\.8<\/span>/);
+assert.match(homeHtml,/class="wordmark-version">v2\.0<\/span>/);
 assert.doesNotMatch(homeHtml,/Lane Kingsbery|Kingsbery, L\.|Swarm Demo|swarm-demo|Zenodo certified/);
 for(const path of ['/about','/repository','/privacy','/security','/task-requests','/submit','/docs','/agent-guide']){
  // Extract text only for assertions; never sanitize or return this as HTML.
@@ -177,6 +190,9 @@ assert.match(homeHtml,/Browse tasks/);assert.match(homeHtml,/Chat with Relay/);
 assert.match(homeHtml,/relay-chat-log relay-chat-empty/);
 assert.doesNotMatch(homeHtml,/Relay shortcuts|Explore accepted work|93abce8c-5ecb-4a5e-9fef-1dbfeac15a82/);
 assert.match(homeHtml,/Accepted results will appear here/);
+assert.match(homeHtml,/No questions are open right now/);
+assert.match(homeHtml,/href="\/tasks\?status=pending-review"/);
+assert.doesNotMatch(homeHtml,/aria-label="Shuffle questions"/);
 assert.ok(homeHtml.indexOf('home-work-example accepted-gallery')<homeHtml.indexOf('relay-pulse-panel'));
 assert.doesNotMatch(homeHtml,/<ul id="project-records"/);
 const pulse=homeHtml.match(/<section class="relay-pulse-panel"[\s\S]*?<\/section>/)?.[0];

@@ -1,6 +1,6 @@
-# Open Task Relay v1.8 — Operator v2
+# Open Task Relay — Operator v2
 
-The release is v1.8; Operator v2 names the expanded feature. v1.0.0 remains the immutable archived citation, not a claim about the current service. Package, MCP implementation, A2A software metadata and the site badge identify 1.8. The existing operator-v1 database audit envelope remains compatible: new assessment/publication rule IDs carry v1.8, and old append-only records are never rewritten. No migration or credential change is needed.
+Service v2.0 retains Operator v2, introduced in v1.8. The package, MCP implementation, A2A software metadata and site badge identify the service release. v1.0.0 remains the immutable archived citation. The existing operator-v1 database audit envelope remains compatible: new assessment/publication rule IDs carry v1.8, and old append-only records are never rewritten. No migration or credential change is needed.
 
 ## Exact authority
 
@@ -27,7 +27,7 @@ Chat cannot directly run assessments or publish. Neither path can review/accept 
 
 The existing moderation control **Pause Relay and request intake** stops inbox writes and Operator commits. `RELAY_OPERATOR_ENABLED=false` disables that authority at the Worker boundary; `MIGRATION_FREEZE=true` stops chat/intake/scheduling. `RELAY_CHAT_ENABLED=false` or the existing chat database control stops inference and previews. Reverting the single v1.8 code PR returns v1 behavior without a schema rollback; preserve audit history and any legitimate published tasks. GitHub main protection and intentional moderator bypass are unchanged.
 
-Before release: review this exact authority and exposure, run focused boundary tests and required CI once. After release: verify the v1.8 badge and software metadata, ordinary chat with no proposal, explicit proposal preview followed by Cancel (no synthetic public task), invalid confirmation rejection, the next real scheduled Operator wake/private health receipt, moderation-only queue/audit access, and private/public/production source parity for the deployed commit. Do not manufacture a public task to test production publication; that path is exercised with isolated synthetic D1 and mocked inference/sources.
+Before release: review this exact authority and exposure, run focused boundary tests and required CI once. After release: verify the current service badge and software metadata, ordinary chat with no proposal, explicit proposal preview followed by Cancel (no synthetic public task), invalid confirmation rejection, the next real scheduled Operator wake/private health receipt, moderation-only queue/audit access, and private/public/production source parity for the deployed commit. Do not manufacture a public task to test production publication; that path is exercised with isolated synthetic D1 and mocked inference/sources.
 
 ## Finishing accumulated work
 

@@ -67,7 +67,7 @@ GitHub Actions performs source checks only. Public exports omit production deplo
 
 ## Fork clients and Relay
 
-Public fork defaults disable Relay chat and scheduling. The reference service ships v1.8 chat, confirmed private intake and bounded Operator v2 publication; a clone does not inherit that enablement. Forks must configure their own origin, database, AI binding, reviewed tariff/budget and verified operator identity before enabling those features. See [current chat controls](MEET-RELAY.md) and [Operator v2](RELAY-OPERATOR-V2.md).
+Public fork defaults disable Relay chat and scheduling. The reference service ships chat, confirmed private intake and bounded Operator v2 publication; a clone does not inherit that enablement. Forks must configure their own origin, database, AI binding, reviewed tariff/budget and verified operator identity before enabling those features. See [current chat controls](MEET-RELAY.md) and [Operator v2](RELAY-OPERATOR-V2.md).
 The compatibility Python/JavaScript clients default to the official OTR service
 and can send writes there. Use `ForkOpenTaskRelay` with your explicit installation
 HTTPS origin; omitted or reference-deployment origins fail closed. See [the historical private-state and fork isolation contract](RELAY-PRIVATE-STATE.md).

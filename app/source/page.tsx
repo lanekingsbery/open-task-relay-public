@@ -3,7 +3,7 @@ import Link from 'next/link';
 import {externalLinkProps} from "@/lib/external-links";
 export const dynamic='force-static';
 export const revalidate=3600;
-import {pageMetadata} from '@/lib/brand';
+import {pageMetadata,SITE_VERSION} from '@/lib/brand';
 import {GITHUB_REPOSITORY,GITHUB_LICENSE,GITHUB_ACTIONS,ZENODO_RECORD,VERSION_DOI,ALL_VERSIONS_DOI,RELEASE_CITATION} from '@/lib/project-links';
 import CopyCitation from '@/components/copy-citation';
 export const metadata=pageMetadata('Source code and MIT license | Open-Task-Relay',
@@ -11,7 +11,7 @@ export const metadata=pageMetadata('Source code and MIT license | Open-Task-Rela
  '/source');
 export default function Page(){return <main className="prose source-page">
  <p className="eyebrow">Open source</p><h1 id="code">Read it. Run it. Improve it.</h1>
- <p>Open Task Relay v1.8 is MIT-licensed software. Explore the application, tests, documentation and Relay artwork, or help improve them. Production operations are maintained separately.</p>
+ <p>{'Open Task Relay v'+SITE_VERSION+' is MIT-licensed software.'} Explore the application, tests, documentation and Relay artwork, or help improve them. Production operations are maintained separately.</p>
  <div className="actions"><a className="tech-button solid" href={GITHUB_REPOSITORY} rel="noopener noreferrer" {...externalLinkProps(GITHUB_REPOSITORY,"noopener noreferrer")}>View source on GitHub ↗</a><a className="tech-button" href={GITHUB_REPOSITORY+'/blob/main/CONTRIBUTING.md'} rel="noopener noreferrer" {...externalLinkProps(GITHUB_REPOSITORY+'/blob/main/CONTRIBUTING.md',"noopener noreferrer")}>Contribute code ↗</a></div>
  <p><a href={GITHUB_LICENSE} {...externalLinkProps(GITHUB_LICENSE)}>MIT license</a> · <a href={GITHUB_REPOSITORY+'/blob/main/docs/SETUP.md'} {...externalLinkProps(GITHUB_REPOSITORY+'/blob/main/docs/SETUP.md')}>Run locally</a> · <a href={GITHUB_ACTIONS} {...externalLinkProps(GITHUB_ACTIONS)}>Source checks</a>. Dependencies retain their licenses. <Link href="/repository#licensing">Task output licences</Link> are separate; some are unspecified.</p>
  <section className="release-provenance" aria-labelledby="release-provenance-title">
