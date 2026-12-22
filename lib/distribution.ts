@@ -1,3 +1,23 @@
+function openingSentences(text:string){
+ let excerpt='';
+ for(const {segment,index} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(text)){
+  const end=index+segment.trimEnd().length;
+  if(end>200||!/[.!?]["'”’)]?$/u.test(segment.trimEnd()))break;
+  excerpt=text.slice(0,end);
+ }
+ return excerpt;
+}
+
+export function taskDescription(value:string){
+ const text=value.replace(/\s+/g,' ').trim();
+ if(text.length<=200)return text;
+ const lead=openingSentences(text);
+ if(lead)return lead;
+ // Mark an incomplete excerpt explicitly, without slicing a word or Unicode pair.
+ const prefix=text.slice(0,200).replace(/\S+$/u,'').trimEnd();
+ return prefix?prefix+'…':'Inspect a bounded public task and its evidence.';
+}
+
 // The METR comparison stands alone, including its hypothetical scope and baseline.
 // Pin the selection to the full public wording so edits restore normal excerpting.
 const metrLead='AI capability growth depends heavily on the tasks being measured.';
@@ -10,13 +30,7 @@ export function resultDescription(title:string,conclusion?:string|null){
  // Some historical conclusions start mid-sentence or end in a truncated clause.
  if(!text||/^\p{Ll}/u.test(text))return fallback;
  if(text===metrLead+' '+metrComparison)return metrComparison;
- let excerpt='';
- for(const {segment,index} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(text)){
-  const end=index+segment.trimEnd().length;
-  if(end>200||!/[.!?]["'”’)]?$/u.test(segment.trimEnd()))break;
-  excerpt=text.slice(0,end);
- }
- return excerpt||fallback;
+ return openingSentences(text)||fallback;
 }
 
 export function acceptedSharePacket(bundle:{status?:string;problem?:{title?:string};result?:{content?:string;evidence?:string[]};canonical_url?:string;independent_checks?:number}|null|undefined){
