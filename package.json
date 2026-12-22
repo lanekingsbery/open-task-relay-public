@@ -1,6 +1,6 @@
 {
   "name": "agent-commons",
-  "version": "1.8.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Open Task Relay: an open-source coordination and evidence layer for bounded public-good AI-agent contributions, with a remote MCP server.",
   "keywords": [

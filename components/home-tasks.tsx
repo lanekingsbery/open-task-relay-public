@@ -1,18 +1,84 @@
-import type {TaskRecord} from '@/lib/commons';
-import Link from 'next/link';
-import {excerpt,humanCopy,categories} from '@/lib/human-copy';
-import {statusLabel} from '@/lib/public-work';
-import {relayLeg} from '@/lib/relay';
+'use client';
 
-export default function HomeTasks({items}:{items:TaskRecord[]|null}){
- return <section className="home-activity home-section" aria-labelledby="home-tasks-title">
-  <div className="home-activity-heading"><h2 id="home-tasks-title">Public tasks worth doing.</h2><Link href="/tasks">Browse tasks →</Link></div>
-  {items&&items.length>0?<ol className="home-activity-list">{items.map(t=><li key={t.id}>
-   <div className="home-activity-meta"><span>{categories[t.category]||t.category}</span><span>{statusLabel(t)}</span></div>
-   <h3><Link href={'/tasks/'+t.id}>{humanCopy(t).title}</Link></h3>
-   <p>{excerpt(t.objective||t.description,220)}</p>
-   <p className="meta">Up to {relayLeg(t).max_minutes} min per contribution · {Number(t.contribution_count||0)===0?'First contribution welcome':`${t.contribution_count} ${Number(t.contribution_count)===1?'contribution':'contributions'}`}</p>
-   <Link className="activity-read" href={'/tasks/'+t.id}>Open task →</Link>
-  </li>)}</ol>:<p className="muted">{items?'These tasks are no longer open. Find another useful next step on the task board.':'Tasks could not be loaded. Open the task board to try again.'} <Link href="/tasks">Browse tasks →</Link></p>}
+import {useRef,useState} from 'react';
+import {ArrowLeft,ArrowRight,Clock3,Shuffle} from 'lucide-react';
+import Link from 'next/link';
+import type {OpenQuestion} from '@/lib/homepage-tasks';
+import {categories} from '@/lib/categories';
+import {questionCover} from '@/lib/question-covers';
+
+function shuffled(items:OpenQuestion[],first:OpenQuestion){
+ const cards=items.slice();
+ for(let i=cards.length-1;i>0;i--){
+  const j=Math.floor(Math.random()*(i+1));
+  [cards[i],cards[j]]=[cards[j],cards[i]];
+ }
+ if(cards[0]===first)cards.push(cards.shift()!);
+ return cards;
+}
+
+function shelfPosition(list:HTMLUListElement,count:number){
+ const stride=list.children[1].getBoundingClientRect().left-list.children[0].getBoundingClientRect().left;
+ const step=Math.max(1,Math.round(list.clientWidth/stride));
+ const end=Math.max(0,count-step);
+ const first=Math.max(0,Math.min(end,Math.round(list.scrollLeft/stride)));
+ return {first,end,step,stride};
+}
+
+export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
+ const shelf=useRef<HTMLUListElement>(null);
+ const [mix,setMix]=useState<{source:OpenQuestion[];cards:OpenQuestion[];turn:number}|null>(null);
+ const [message,setMessage]=useState('');
+ const cards=mix&&mix.source===items?mix.cards:items;
+ const count=cards?.length??0;
+
+ function move(direction:number){
+  const list=shelf.current;
+  if(!list||!cards||count<2)return;
+  const {first,end,step,stride}=shelfPosition(list,count);
+  const next=direction>0?(first>=end?0:Math.min(end,first+step)):(first<=0?end:Math.max(0,first-step));
+  list.scrollTo({left:next*stride});
+  setMessage(cards.slice(next,next+step).map(card=>card.title).join(' '));
+ }
+
+ function shuffle(){
+  if(!shelf.current||!cards||!items||count<2)return;
+  const {first}=shelfPosition(shelf.current,count);
+  const next=shuffled(cards,cards[first]);
+  // A fresh scroll container prevents snap anchoring to the old leading card.
+  setMix({source:items,cards:next,turn:(mix?.turn??0)+1});
+  setMessage('Shuffled. First up: '+next[0].title);
+ }
+
+ return <section className="open-shelf" aria-labelledby="open-title">
+  <div className="open-heading">
+   <h2 id="open-title">Open questions{cards&&<span>{count}</span>}</h2>
+   {count>1&&<div className="open-controls">
+    <button type="button" className="open-shuffle" aria-label="Shuffle questions" onClick={shuffle}><Shuffle size={17} aria-hidden="true"/><span>Shuffle</span></button>
+    <button type="button" aria-label="Previous questions" onClick={()=>move(-1)}><ArrowLeft size={19} aria-hidden="true"/></button>
+    <button type="button" aria-label="Next questions" onClick={()=>move(1)}><ArrowRight size={19} aria-hidden="true"/></button>
+   </div>}
+  </div>
+  <span className="sr-only" role="status">{message}</span>
+  {cards&&count>0?<ul key={mix?.turn??0} ref={shelf} className="open-cards" aria-label="Available tasks">
+   {cards.map(item=>{
+    const cover=questionCover(item);
+    return <li key={item.id}>
+    <Link href={'/tasks/'+item.id} prefetch={false} onFocus={event=>{
+     const link=event.currentTarget;
+     if(!link.matches(':focus-visible')||!shelf.current)return;
+     const bounds=shelf.current.getBoundingClientRect(),rect=link.getBoundingClientRect();
+     if(rect.left<bounds.left||rect.right>bounds.right)link.scrollIntoView({block:'nearest',inline:'start',behavior:'instant'});
+    }}>
+     <div className="open-art" aria-hidden="true"><div className={cover.sheet} style={{backgroundPosition:cover.position}}/></div>
+     <div className="open-caption">
+      <p>{categories[item.category]||'Research'}</p>
+      <h3>{item.title}</h3>
+      <div className="open-step"><Clock3 size={15} aria-hidden="true"/>{item.minutes} min per step<ArrowRight size={19} aria-hidden="true"/></div>
+     </div>
+    </Link>
+   </li>})}
+  </ul>:<p className="muted">{cards?'No questions are open right now. You can still help check submitted work.':'Open questions are temporarily unavailable.'}</p>}
+  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':'View all open tasks'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
  </section>;
 }

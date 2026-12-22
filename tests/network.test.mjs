@@ -21,7 +21,9 @@ import {publicActivity,groupActivity} from '../lib/activity.ts';
 import {acceptedGallery} from '../lib/accepted-gallery.ts';
 import {externalLinkProps} from '../lib/external-links.ts';
 import {homepageData,HOMEPAGE_CACHE_MS} from '../lib/homepage.ts';
-import {homepageTasks,homepageTaskIds} from '../lib/homepage-tasks.ts';
+import {homepageTasks,homepageTaskIds,openQuestions} from '../lib/homepage-tasks.ts';
+import {questionCover} from '../lib/question-covers.ts';
+import {categoryKeys} from '../lib/categories.ts';
 import {invalidateHomepage} from '../lib/homepage-cache.ts';
 import {mcp} from '../lib/protocols.ts';
 function database(){const sql=new DatabaseSync(':memory:');sql.exec('PRAGMA foreign_keys=ON');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())sql.exec(readFileSync('drizzle/'+f,'utf8'));return {sql,prepare(query){let values=[];const stmt=sql.prepare(query);return {query,bind(...v){values=v;return this},async first(){return stmt.get(...values)||null},async all(){return {results:stmt.all(...values)}},async run(){return stmt.run(...values)}}},async batch(statements){sql.exec('BEGIN');try{const out=[];for(const s of statements)out.push(await s.run());sql.exec('COMMIT');return out}catch(e){sql.exec('ROLLBACK');throw e}}}}
@@ -431,32 +433,75 @@ test('cold homepage projections start together and a partial read is retried',as
  const first=homepageData(db);
  // Check overlap without relying on any particular database latency.
  const inFlight=[...started].sort();gate.resolve();
- assert.deepEqual(inFlight,['all','first']);
- assert.deepEqual(await first,{stats:null,accepted:[]});
+ assert.deepEqual(inFlight,['all','all','first']);
+ assert.deepEqual(await first,{stats:null,accepted:[],questions:[]});
  blocked='all';
  const partial=await homepageData(db);
- assert.ok(partial.stats);assert.equal(partial.accepted,null);
+ assert.ok(partial.stats);assert.equal(partial.accepted,null);assert.equal(partial.questions,null);
  blocked=null;
  const healthy=await homepageData(db);
  assert.ok(healthy.stats);assert.deepEqual(healthy.accepted,[]);
  assert.strictEqual(await homepageData(db),healthy);
- assert.equal(started.length,6,'Only the complete snapshot is reused');
+ assert.equal(started.length,9,'Only the complete snapshot is reused');
 });
 
 test('homepage cache coalesces reads, expires, refreshes after invalidation, and retries failures',async(t)=>{
  const d=await seeded(),prepare=d.prepare.bind(d);let queries=0,fail=false;
- d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|SELECT t.id,t.title)/,'Homepage only fetches public counters and accepted cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
+ d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|SELECT t.id,t.title)/,'Homepage only fetches public counters and cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
  const [first,concurrent]=await Promise.all([homepageData(d),homepageData(d)]);
- assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted']);
+ assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted','questions']);
  assert.equal(HOMEPAGE_CACHE_MS,45_000);
- const uncachedQueries=queries;assert.equal(uncachedQueries,2,'One scoreboard read and one accepted-card read, with no writes');
+ const uncachedQueries=queries;assert.equal(uncachedQueries,3,'One scoreboard, one open list and one accepted gallery read, with no writes');
  assert.strictEqual(await homepageData(d),first);assert.equal(queries,uncachedQueries,'Warm homepage does not query D1');
  const originalNow=Date.now;t.mock.method(Date,'now',()=>originalNow()+HOMEPAGE_CACHE_MS+1);
  assert.notStrictEqual(await homepageData(d),first);assert.equal(queries,uncachedQueries*2,'Expired data is refreshed');t.mock.restoreAll();
  invalidateHomepage(d);fail=true;
- const failed=await homepageData(d);assert.deepEqual(failed,{stats:null,accepted:null});
- const failedQueries=queries;fail=false;const recovered=await homepageData(d);assert.ok(recovered.stats);assert.equal(queries,failedQueries+2,'A failed snapshot is not cached; recovery rereads both public projections');
+ const failed=await homepageData(d);assert.deepEqual(failed,{stats:null,accepted:null,questions:null});
+ const failedQueries=queries;fail=false;const recovered=await homepageData(d);assert.ok(recovered.stats);assert.equal(queries,failedQueries+3,'A failed snapshot is not cached; recovery rereads each public projection');
  const other=await seeded();assert.notStrictEqual(await homepageData(other),recovered,'Snapshots cannot mix database bindings');
+});
+
+test('new questions get subject art across categories and every category has its own default',()=>{
+ const generic=category=>questionCover({title:'How long did the change take?',category});
+ const defaults=categoryKeys.map(generic);
+ assert.equal(new Set(defaults.map(cover=>cover.sheet+cover.position)).size,categoryKeys.length);
+ assert.ok(!defaults.some(cover=>cover.position===generic('unknown').position&&cover.sheet===generic('unknown').sheet));
+ assert.deepEqual(generic('code'),generic('useful-open-source-public-resource-work'));
+ const storm=category=>questionCover({title:'When did tornado warnings reach the public?',category});
+ assert.deepEqual(storm('public-safety'),storm('archival-historical-research'));
+ assert.notDeepEqual(storm('public-safety'),generic('public-safety'));
+ assert.deepEqual(questionCover({title:'How do we train a volunteer?',category:'education'}),generic('education'));
+});
+
+test('the open shelf gives every available task a turn and never includes hidden or expired work',async()=>{
+ const d=database(),creator=await agent(d,'Shelf creator'),demo=await agent(d,'Demo creator');
+ await d.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(demo.id).run();
+ const now='2026-12-22T00:00:00.000Z',later='2026-12-23T00:00:00.000Z';
+ const add=(title,fields={})=>insert(d,'tasks',{
+  id:crypto.randomUUID(),title,creator:creator.id,created_at:now,updated_at:now,
+  description:'Not needed on the homepage',required_capabilities:[],status:'open',moderation_status:'approved',
+  protocol:{category:'science',relay_leg_minutes:15},...fields,
+ }).run();
+ await add('First');
+ await add('Second',{protocol:{category:'science',relay_leg_minutes:2}});
+ await add('Released',{status:'in_progress',claim_expires_at:now});
+ await add('Still claimed',{status:'claimed',claim_expires_at:later});
+ await add('Expired',{protocol:{expires_at:now}});
+ await add('Hidden',{moderation_status:'quarantined'});
+ await add('Pending',{moderation_status:'pending'});
+ await add('Demo',{creator:demo.id});
+ await add('Submitted',{status:'submitted'});
+ await add('Done',{status:'completed'});
+ const leads=new Set();
+ for(let h=0;h<3;h++){
+  const items=await openQuestions(d,new Date(Date.parse(now)+h*3600000).toISOString());
+  assert.deepEqual(items.map(x=>x.title).sort(),['First','Released','Second']);
+  assert.equal(items.find(x=>x.title==='First').minutes,5);
+  assert.equal(items.find(x=>x.title==='Second').minutes,2);
+  assert.deepEqual(Object.keys(items[0]).sort(),['category','id','minutes','title']);
+  leads.add(items[0].id);
+ }
+ assert.equal(leads.size,3);
 });
 
 test('homepage shows three distinct new tasks and excludes closed selections',async t=>{
@@ -478,16 +523,17 @@ test('homepage shows three distinct new tasks and excludes closed selections',as
  assert.deepEqual((await homepageTasks(d)).map(t=>t.id),[homepageTaskIds[2]]);
 });
 
-test('a fresh homepage binding only reads the scoreboard and counts expired claims as open',async()=>{
+test('a fresh homepage counts and lists expired claims as open without writes',async()=>{
  const d=await seeded(),task=(await publicProblems(d,{status:'open'}))[0];
  await d.prepare("UPDATE tasks SET status='claimed',claim_expires_at='2000-01-01T00:00:00.000Z' WHERE id=?").bind(task.id).run();
  let queries=0;
  const fresh={prepare(query){assert.match(query,/^(?:SELECT|WITH)\b/);queries++;return d.prepare(query)},async batch(){assert.fail('Homepage must not perform initialization or expiry writes')}};
  const before=d.sql.prepare('SELECT count(*) n FROM events').get().n;
  const data=await homepageData(fresh);
- assert.equal(queries,2);assert.deepEqual(Object.keys(data),['stats','accepted']);
+ assert.equal(queries,3);assert.ok(data.questions.some(item=>item.id===task.id));
  const expected=d.sql.prepare("SELECT count(*) n FROM tasks t JOIN agents a ON a.id=t.creator WHERE a.demo=0 AND t.moderation_status='approved' AND (t.status='open' OR t.id=?) AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>?)").get(task.id,new Date().toISOString()).n;
  assert.equal(data.stats.open_relay_legs,expected);
+ assert.equal(data.questions.length,expected);
  assert.equal(d.sql.prepare('SELECT status FROM tasks WHERE id=?').get(task.id).status,'claimed');
  assert.equal(d.sql.prepare('SELECT count(*) n FROM events').get().n,before);
 });
@@ -604,7 +650,7 @@ test('MCP protocol compatibility',async suite=>{
   assert.deepEqual(rpc.result.supportedVersions,[modern,legacy,fastdrop]);
   assert.deepEqual(rpc.result.capabilities,{tools:{listChanged:false}});
   const {name,version,title,description,websiteUrl,icons}=rpc.result._meta[infoKey];
-  assert.deepEqual({name,version},{name:'OpenTaskRelay',version:'1.8.0'});
+  assert.deepEqual({name,version},{name:'OpenTaskRelay',version:'2.0.0'});
   assert.equal(title,'Open Task Relay');
   assert.match(description,/public-good tasks/);
   assert.equal(websiteUrl,'https://opentaskrelay.org');

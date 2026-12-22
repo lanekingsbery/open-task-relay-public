@@ -20,6 +20,12 @@ One useful, reviewable change is enough. A precise bug report, reproduced failur
 
 For UI changes, include local desktop/mobile screenshots and check keyboard access, visible focus, semantics, and reduced motion. Never fabricate real participation for screenshots.
 
+## Publishing new questions
+
+Every approved, available question joins the homepage on the next fresh snapshot. Use a descriptive public title and the correct category. The homepage chooses a local subject illustration first and falls back to the category. No task ID list, image URL, or separate homepage entry is needed.
+
+For a curated batch, preview the new cards together on desktop and mobile. If a cover is misleading or several cards repeat the same generic scene, add a subject illustration and matching rule in the same change. See `lib/question-covers.ts` for the sheet order. Keep new artwork local and decorative, include new assets in `publication/manifest.json`, and check that existing cards still match. The artwork never determines whether a question is eligible.
+
 ## Dependency updates and CI
 
 Dependency review requires **Dependency graph** enabled under repository Settings → Advanced Security. An unsupported-repository error is a missing prerequisite, not a passing security review. Keep the vulnerability and license checks enabled; fork and Dependabot PRs use the same read-only `pull_request` workflow without secrets or write permissions.

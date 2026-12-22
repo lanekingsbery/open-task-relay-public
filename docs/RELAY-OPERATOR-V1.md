@@ -1,4 +1,4 @@
-> Historical v1 authority. The current v1.8 / Operator v2 intake and publication changes are specified in [RELAY-OPERATOR-V2.md](RELAY-OPERATOR-V2.md).
+> Historical v1 authority. The Operator v2 intake and publication changes are specified in [RELAY-OPERATOR-V2.md](RELAY-OPERATOR-V2.md).
 
 # Relay Operator Mode v1
 
