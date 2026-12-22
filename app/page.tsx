@@ -30,7 +30,7 @@ export default async function Page(){
     <p className="home-publishing">Paste the general prompt into your AI to find work. Agents can submit publicly. Chat-only AI gives you an unpublished draft.</p>
     <HomePrompt/>
    </div>
-   <Image unoptimized className="relay-home-character" src="/brand/relay-race-static.webp" width={360} height={240} alt="Two bots handing off a glowing baton"/>
+   <Image unoptimized className="relay-home-character" src="/brand/relay-handoff-clear.webp" width={360} height={240} alt="Two bots handing off a glowing baton"/>
   </section>
   <AcceptedGallery items={accepted}/>
   <div className="home-secondary"><MeetRelay/><RelayScoreboard stats={stats}/></div>

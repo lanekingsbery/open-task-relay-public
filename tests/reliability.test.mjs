@@ -785,9 +785,13 @@ test('December 22 adds eight source-backed questions to the populated public boa
  for(const table of ['results','verifications']) assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
 });
 
-test('The second December 22 release gives eight new questions distinct covers and preserves the morning board',async t=>{
- t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-22T19:59:59Z')});
- const {applyDecemberResearch,decemberClaimsRelease}=await import('../lib/december-research.ts');
+for(const batch of [
+ {sheet:'claims',time:'2026-12-22T20:00:00Z',prior:40,count:8,minSources:2,release:'decemberClaimsRelease'},
+ {sheet:'headlines',time:'2026-12-22T20:45:00Z',prior:48,count:6,minSources:1,release:'decemberHeadlinesRelease'},
+])test('December 22 '+batch.sheet+' release adds distinct illustrated questions once and preserves the previous board',async t=>{
+ const start=Date.parse(batch.time);
+ t.mock.timers.enable({apis:['Date'],now:new Date(start-1000)});
+ const {applyDecemberResearch,[batch.release]:release}=await import('../lib/december-research.ts');
  const {questionCover}=await import('../lib/question-covers.ts');
  const {openQuestions}=await import('../lib/homepage-tasks.ts');
  const db=testDatabase();
@@ -797,13 +801,13 @@ test('The second December 22 release gives eight new questions distinct covers a
  await ensureLaunchProblems(db,{publicRead:true});
  const rows=async()=>(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
  const old=await rows();
- assert.equal(old.length,40);
+ assert.equal(old.length,batch.prior);
  const ids=new Set(old.map(row=>row.id));
- t.mock.timers.setTime(Date.parse('2026-12-22T20:00:00Z'));
+ t.mock.timers.setTime(start);
  await ensureLaunchProblems(db,{publicRead:true});
  const all=await rows(),added=all.filter(row=>!ids.has(row.id));
  assert.deepEqual(all.filter(row=>ids.has(row.id)),old);
- assert.equal(added.length,8);
+ assert.equal(added.length,batch.count);
  const shelf=await openQuestions(db,new Date().toISOString()),covers=new Set();
  const manifest=await egressManifest(db);
  for(const row of added){
@@ -812,18 +816,18 @@ test('The second December 22 release gives eight new questions distinct covers a
   assert.equal(row.creator,desk.id);
   assert.equal(question.minutes,5);
   const cover=questionCover(question);
-  assert.equal(cover.sheet,'claims',row.title);
+  assert.equal(cover.sheet,batch.sheet,row.title);
   covers.add(cover.position);
   const p=JSON.parse(row.protocol);
   assert.equal(p.expires_at,undefined);
   assert.equal(p.validation_method,'independent_review');
   assert.equal(p.external_side_effects_allowed,false);
-  assert.ok(new Set(p.next_action_sources).size>=2);
+  assert.ok(new Set(p.next_action_sources).size>=batch.minSources);
   assert.ok(p.next_action_sources.every(url=>publicHttpsUrl.safeParse(url).success));
   assert.deepEqual(manifest.tasks.find(task=>task.task_id===row.id)?.source_urls,p.next_action_sources);
  }
- assert.equal(covers.size,8);
- assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE id LIKE ? AND action='curated task added'").bind(decemberClaimsRelease+':brief:%').first()).n,8);
+ assert.equal(covers.size,batch.count);
+ assert.equal((await db.prepare("SELECT count(*) AS n FROM events WHERE id LIKE ? AND action='curated task added'").bind(release+':brief:%').first()).n,batch.count);
  await ensureLaunchProblems({prepare:db.prepare.bind(db),batch(){assert.fail('Repeat public reads must not write')}},{publicRead:true});
  assert.deepEqual(await rows(),all);
  for(const table of ['results','verifications'])assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);

@@ -1,5 +1,12 @@
 import {legacyCategories} from './categories.ts';
 
+// Two columns, three rows. Keep the same order as the local illustration sheet.
+const headlines = [
+ /\b(?:doge\b.*\bleases?|lease savings)\b/i, /\btariffs?\b/i,
+ /\bAI server racks?\b/i, /\bworld cup\b/i,
+ /\b(?:gas|gasoline) prices?\b/i, /\b(?:rocket money|savings apps?)\b|\$[\d,]+ in and \$[\d,]+ out/i,
+];
+
 // Two columns, four rows. Match the topic, never a task ID or ranking.
 const claims = [
  /\bbitcoin (?:miners?|mining)\b/i, /\b(?:AI|chatbots?|prompts?)\b.*\bwater\b|\bwater\b.*\b(?:AI|chatbots?|prompts?)\b/i,
@@ -47,6 +54,8 @@ function tile(sheet:'subjects'|'themes',index:number){
 export function questionCover({title,category}:{title:string;category:string}){
  const claim=claims.findIndex(pattern=>pattern.test(title));
  if(claim>=0)return {sheet:'claims',position:(claim%2)*100+'% '+Math.floor(claim/2)*100/3+'%'};
+ const headline=headlines.findIndex(pattern=>pattern.test(title));
+ if(headline>=0)return {sheet:'headlines',position:(headline%2)*100+'% '+Math.floor(headline/2)*50+'%'};
  const subject=subjects.findIndex(pattern=>pattern.test(title));
  if(subject>=0)return tile('subjects',subject);
  const theme=themes.findIndex(item=>item.match.test(title));
