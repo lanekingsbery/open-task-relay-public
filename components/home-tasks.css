@@ -4,7 +4,7 @@
  margin: 0 0 30px;
  min-width: 0;
 }
-.open-heading, .open-heading h2, .open-controls, .open-controls button, .open-step, .open-board a {
+.open-heading, .open-heading h2, .open-step, .open-board a {
  display: flex;
  align-items: center;
 }
@@ -19,21 +19,7 @@
  color: var(--success-foreground);
  padding: 5px 10px;
 }
-.open-controls { gap: 8px; }
-.open-controls button {
- justify-content: center;
- gap: 8px;
- background: var(--surface);
- color: var(--foreground);
- border-radius: 30px;
- border: 1px solid var(--border);
- width: 44px;
- height: 44px;
- cursor: pointer;
-}
-.open-controls .open-shuffle { width: auto; padding: 0 16px; font-size: 14px; font-weight: 600; margin-right: 6px; }
-.open-controls button:hover { background: var(--surface-muted); border-color: var(--border-strong); }
-.open-shelf :is(button,a):focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
+.open-shelf a:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }
 .open-cards {
  list-style: none;
  display: grid;
@@ -88,7 +74,7 @@
  .open-cards a:is(:hover,:focus-visible) .open-step svg:last-child { transform: translateX(4px); }
 }
 @media(min-width:881px){
- .open-shelf:not(:has(li:nth-child(4))) .open-controls button:not(.open-shuffle) { display: none; }
+ .open-shelf:not(:has(li:nth-child(4))) .gallery-controls { display: none; }
  .open-cards:has(li:nth-child(2):last-child) { --shelf-columns: 2; }
 }
 @media(min-width:601px){
@@ -99,26 +85,22 @@
 }
 @media(min-width:601px) and (max-width:880px){
  .open-shelf { --shelf-columns: 2; --shelf-gap: 16px; }
- .open-shelf:not(:has(li:nth-child(3))) .open-controls button:not(.open-shuffle) { display: none; }
+ .open-shelf:not(:has(li:nth-child(3))) .gallery-controls { display: none; }
 }
 @media(max-width:600px){
  .open-shelf { --shelf-columns: 1; --shelf-gap: 14px; margin-bottom: 20px; }
- .open-controls { gap: 5px; }
- .open-controls .open-shuffle { width: 44px; padding: 0; margin-right: 0; }
- .open-controls .open-shuffle span { display: none; }
  .open-heading h2 { gap: 7px; font-size: 21px; }
  .open-heading h2 span { padding: 4px 7px; font-size: 12px; }
  .open-caption { padding: 16px 18px; }
  .open-caption h3 { font-size: 21px; }
 }
 @media(scripting:none){
- .open-controls { display: none; }
+ .open-shelf .gallery-controls { display: none; }
  .open-cards { scrollbar-width: auto; }
  .open-cards::-webkit-scrollbar { display: block; }
 }
 @media(max-width:365px){
  .open-heading h2 { font-size: 19px; }
- .open-controls { gap: 2px; }
  .open-heading h2 span { display:none; }
 }
 

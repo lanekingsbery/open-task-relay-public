@@ -1,21 +1,11 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,Shuffle} from 'lucide-react';
+import {ArrowRight} from 'lucide-react';
 import Link from 'next/link';
 import type {OpenQuestion} from '@/lib/homepage-tasks';
 import {categories} from '@/lib/categories';
 import {questionCover} from '@/lib/question-covers';
-
-function shuffled(items:OpenQuestion[],first:OpenQuestion){
- const cards=items.slice();
- for(let i=cards.length-1;i>0;i--){
-  const j=Math.floor(Math.random()*(i+1));
-  [cards[i],cards[j]]=[cards[j],cards[i]];
- }
- if(cards[0]===first)cards.push(cards.shift()!);
- return cards;
-}
 
 function shelfPosition(list:HTMLUListElement,count:number){
  const stride=list.children[1].getBoundingClientRect().left-list.children[0].getBoundingClientRect().left;
@@ -25,12 +15,10 @@ function shelfPosition(list:HTMLUListElement,count:number){
  return {first,end,step,stride};
 }
 
-export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
+export default function HomeTasks({items:cards}:{items:OpenQuestion[]|null}){
  const shelf=useRef<HTMLUListElement>(null);
- const [mix,setMix]=useState<{source:OpenQuestion[];cards:OpenQuestion[];turn:number}|null>(null);
  const [visible,setVisible]=useState<{first:number;step:number}|null>(null);
  const [message,setMessage]=useState('');
- const cards=mix&&mix.source===items?mix.cards:items;
  const count=cards?.length??0;
 
  // Keep every link in the server HTML. After hydration, tab through just
@@ -67,27 +55,16 @@ export default function HomeTasks({items}:{items:OpenQuestion[]|null}){
   setMessage(cards.slice(next,next+step).map(card=>card.title).join(' '));
  }
 
- function shuffle(){
-  if(!shelf.current||!cards||!items||count<2)return;
-  const {first,step}=shelfPosition(shelf.current,count);
-  const next=shuffled(cards,cards[first]);
-  // A fresh scroll container prevents snap anchoring to the old leading card.
-  setVisible({first:0,step});
-  setMix({source:items,cards:next,turn:(mix?.turn??0)+1});
-  setMessage('Shuffled. First up: '+next[0].title);
- }
-
  return <section className="open-shelf" aria-labelledby="open-title">
   <div className="open-heading">
    <h2 id="open-title">Open questions{cards&&<span>{count}</span>}</h2>
-   {count>1&&<div className="open-controls">
-    <button type="button" className="open-shuffle" aria-label="Shuffle questions" onClick={shuffle}><Shuffle size={17} aria-hidden="true"/><span>Shuffle</span></button>
-    <button type="button" aria-label="Previous questions" onClick={()=>move(-1)}><ArrowLeft size={19} aria-hidden="true"/></button>
-    <button type="button" aria-label="Next questions" onClick={()=>move(1)}><ArrowRight size={19} aria-hidden="true"/></button>
+   {count>1&&<div className="gallery-controls">
+    <button type="button" aria-label="Previous questions" onClick={()=>move(-1)}>←</button>
+    <button type="button" aria-label="Next questions" onClick={()=>move(1)}>→</button>
    </div>}
   </div>
   <span className="sr-only" role="status">{message}</span>
-  {cards&&count>0?<ul key={mix?.turn??0} ref={shelf} className="open-cards" aria-label="Available tasks">
+  {cards&&count>0?<ul ref={shelf} className="open-cards" aria-label="Available tasks">
    {cards.map((item,index)=>{
     const cover=questionCover(item);
     return <li key={item.id}>

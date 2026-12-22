@@ -617,7 +617,8 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 /* Accepted work gallery and human-readable public records. */
 .accepted-gallery .home-work-heading h2{font-size:12px;margin:0;letter-spacing:1px}
 .gallery-controls{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted-foreground)}
-.gallery-controls button{min-width:44px;min-height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--foreground);padding:8px 12px;cursor:pointer}
+.gallery-controls button{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--foreground);font-size:24px;font-weight:600;line-height:1;padding:0;cursor:pointer}
+.gallery-controls button:hover{background:var(--surface-muted);border-color:var(--border-strong)}
 .gallery-controls span{min-width:44px;text-align:center;font-variant-numeric:tabular-nums}
 .gallery-controls button:focus-visible,.accepted-gallery a:focus-visible{outline:3px solid var(--ring);outline-offset:3px}
 .gallery-body{touch-action:pan-y;min-height:190px}
@@ -635,7 +636,7 @@ input::placeholder,textarea::placeholder{color:var(--muted-foreground);opacity:1
 .around-web-page .discovery-listings a{display:flex;flex-direction:column;align-items:flex-start;gap:14px;font-weight:600;min-height:44px;overflow-wrap:anywhere}
 .around-web-page .discovery-listings p{font-size:15px;line-height:1.65;margin:12px 0 0}
 .around-web-page .discovery-badge{display:flex;max-width:100%;align-items:center}.around-web-page .discovery-badge img{max-width:100%;object-fit:contain;object-position:left center}
-@media(max-width:600px){.gallery-body{min-height:230px}.gallery-controls{gap:5px}.gallery-controls button{padding:8px}.pulse-reference-grid,.around-web-page .discovery-listings{grid-template-columns:1fr}.pulse-reference-grid article,.around-web-page .discovery-listings li{padding:18px}}
+@media(max-width:600px){.gallery-body{min-height:230px}.gallery-controls{gap:5px}.pulse-reference-grid,.around-web-page .discovery-listings{grid-template-columns:1fr}.pulse-reference-grid article,.around-web-page .discovery-listings li{padding:18px}}
 
 .home-work-conclusion{display:flex;gap:14px;align-items:flex-start;background:linear-gradient(115deg,var(--success),color-mix(in srgb,var(--success) 62%,var(--surface)));color:var(--success-foreground);border:1px solid color-mix(in srgb,var(--success-foreground) 16%,transparent);border-radius:12px;padding:18px 20px;margin:22px 0 0;overflow-wrap:anywhere}
 .home-work-conclusion .conclusion-mark{display:grid;place-items:center;flex-shrink:0;width:25px;height:25px;border-radius:50%;background:color-mix(in srgb,var(--success-foreground) 12%,transparent);font-size:14px;font-weight:650;margin-top:2px}
