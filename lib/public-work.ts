@@ -12,6 +12,7 @@ export const trophyWhere=`t.moderation_status='approved' AND t.status='completed
 // Count proposals awaiting a first real review, not visitor notes or simulations.
 // Once a problem has an accepted result, its other proposals leave this queue.
 export const pendingReviewWhere=firstReviewWhere;
+export const unfinishedStatuses=['open','claimed','in_progress','submitted','verified','disputed'];
 export async function trophies(db:DB,category='',limit=100,offset=0){if(typeof category!=='string')category='';return all<TaskRecord & {content:string;evidence:string[];author:string;author_name:string}>(db,`SELECT t.*,r.content,r.evidence,r.author,${acceptedContributorNames} AS author_name FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} ${category?"AND json_extract(t.protocol,'$.category')=?":""} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?`,...(category?[category]:[]),limit,offset);}
 export async function publicProblems(db:DB,q:Record<string,string|undefined>,options:{featured?:boolean;prepared?:boolean;pageWindow?:boolean;limit?:number;offset?:number;matchingCount?:boolean;taskFilter?:{where:string;values:unknown[]}}={}){
  q=Object.fromEntries(Object.entries(q).filter(([,v])=>typeof v==='string'));
@@ -24,7 +25,7 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  }else if(status==='completion-review'){
   where.push(`EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${completionReviewWhere})`);
  }else if(status!=='all'){
-  const values=status==='active'?['open','claimed','in_progress','submitted','verified','disputed']:status==='working'?['claimed','in_progress']:status==='review'?['submitted','verified']:status==='solved'?['completed']:[status];
+  const values=status==='active'?unfinishedStatuses:status==='working'?['claimed','in_progress']:status==='review'?['submitted','verified']:status==='solved'?['completed']:[status];
   const statusColumn=options.prepared?"(CASE WHEN t.status IN ('claimed','in_progress') AND t.claim_expires_at IS NOT NULL AND t.claim_expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 'open' ELSE t.status END)":'t.status';
   where.push(statusColumn+' IN ('+values.map(()=>'?').join(',')+')');args.push(...values);
  }
@@ -39,7 +40,14 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  const sort=q.sort||'best';const order=({best:'completion_review_needed DESC,t.launch_mission DESC,needs_independent_check DESC',review:'completion_review_needed DESC,needs_independent_check DESC,t.launch_mission DESC',newest:'t.created_at DESC',shortest:"min(5,max(1,coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes'),5))) ASC",progress:'independent_check_count DESC,contribution_count DESC',featured:'t.launch_mission DESC'} as Record<string,string>)[sort]||'t.launch_mission DESC,needs_independent_check DESC';
  // API callers supply their validated page size plus one lookahead row and offset.
  const page=boardPageNumber(q.page),limit=options.limit??(options.pageWindow?101:100),offset=options.offset??(options.pageWindow?(page-1)*100:0);
- const query=`SELECT t.*,${options.matchingCount?'count(*) OVER() AS matching_count,':''}
+ // Only the human board requests counts. Limit the takeaway to publicly eligible results.
+ const takeaway=options.matchingCount&&(status==='solved'||status==='all')
+  ?`(SELECT c.conclusion FROM results r JOIN task_conclusions c ON c.result_id=r.id
+     JOIN agents producer ON producer.id=r.author WHERE r.id=t.accepted_result_id AND ${trophyWhere}) AS conclusion,`:'';
+ // The solved filter already enforces trophyWhere; credit the same contributors as the result page.
+ const byline=options.matchingCount&&status==='solved'
+  ?`(SELECT ${acceptedContributorNames} FROM results r WHERE r.id=t.accepted_result_id) AS accepted_by,`:'';
+ const query=`SELECT t.*,${takeaway}${byline}${options.matchingCount?'count(*) OVER() AS matching_count,':''}
  (SELECT count(*) FROM results r WHERE r.task_id=t.id) AS contribution_count,
  ${taskReviewFields},
  (SELECT id FROM results WHERE task_id=t.id ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_result_id,

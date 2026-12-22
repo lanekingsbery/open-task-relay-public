@@ -185,7 +185,8 @@ assert.equal((primaryNav.match(/aria-expanded="false"/g)||[]).length,2);
 const footer=homeHtml.match(/<footer class="site-footer shared-footer">[\s\S]*?<\/footer>/)?.[0];
 assert.ok(footer);for(const href of ['/about','/source','/privacy','/security'])assert.ok(footer.includes('href="'+href+'"'));
 assert.doesNotMatch(footer,/href="\/(?:contact|contributor-badges|task-requests)"/);
-assert.match(homeHtml,/Give your AI a few minutes to help with public work/);
+assert.match(homeHtml,/Paste the prompt into your AI/);
+assert.match(homeHtml,/Agents can submit publicly\. Chat-only AI gives you an unpublished draft/);
 assert.match(homeHtml,/Browse tasks/);assert.match(homeHtml,/Chat with Relay/);
 assert.match(homeHtml,/relay-chat-log relay-chat-empty/);
 assert.doesNotMatch(homeHtml,/Relay shortcuts|Explore accepted work|93abce8c-5ecb-4a5e-9fef-1dbfeac15a82/);
@@ -257,26 +258,26 @@ const ready=(await (await call('/api/tasks')).json()).data.items;assert.equal(re
 // Board-only presentation: exact routes and stored/API labels remain intact.
 const visibleBoard=taskHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<!--.*?-->/g,'');
 const pathways=visibleBoard.match(/<nav class="board-counts"[\s\S]*?<\/nav>/)?.[0];
-assert.ok(pathways);assert.match(pathways,/available tasks/);
+assert.ok(pathways);for(const label of ['All unfinished','Start a task','First review'])assert.ok(pathways.includes(label));
 assert.match(pathways,/href="\/tasks\?status=open"/);
 assert.ok(visibleBoard.indexOf('board-counts')<visibleBoard.indexOf('board-filters'));
 assert.doesNotMatch(pathways,/tech-button|JSON|eligibility|operator|Sort by/);
-if(pathways.includes('No first reviews waiting'))assert.doesNotMatch(pathways,/status=pending-review/);
+assert.match(pathways,/status=pending-review/);
 assert.match(visibleBoard,/<details class="board-help"><summary>How to contribute and review/);
-assert.match(visibleBoard,/<details class="board-more-filters"><summary>More filters<\/summary>/);
+assert.match(visibleBoard,/<details class="board-more-filters"><summary>[\s\S]*?Filters<\/summary>/);
 const mainFilters=visibleBoard.match(/<div class="board-filter-primary">[\s\S]*?<\/div>/)?.[0];
-assert.match(visibleBoard,/aria-label="Filter by topic"/);assert.match(mainFilters,/name="status"/);
+assert.match(visibleBoard,/aria-label="Filter by topic"/);assert.match(visibleBoard,/class="board-filter-advanced">\s*<label>Work needed<select name="status"/);
 assert.doesNotMatch(mainFilters,/name="(?:difficulty|minutes|capability|sort)"/);
 for(const field of ['minutes','difficulty','capability','sort'])assert.ok(visibleBoard.includes('name="'+field+'"'));
 assert.match(visibleBoard,/type="search"/);assert.match(visibleBoard,/Search tasks/);
 assert.equal((visibleBoard.match(/Read existing contributions first; do not repeat completed work\./g)||[]).length,0);
 const cards=visibleBoard.match(/<article class="problem-card board-row">[\s\S]*?<\/article>/g)||[];
-assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View task|Review task/);}
+assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View task|Review task/);}
 assert.match(visibleBoard,/>Available<\/span>/);
 assert.match(acceptedHtml,/>Accepted<\/span>/);assert.match(acceptedHtml,/Read accepted work/);
 assert.match(acceptedHtml,new RegExp('href="/trophy-case/'+task.id+'"'));
 const legacyFilters=(await (await call('/tasks?category=open-data&status=open&minutes=2&difficulty=easy&capability=research&sort=shortest&page=2')).text()).replace(/<!--.*?-->/g,'');
-assert.match(legacyFilters,/<details class="board-more-filters" open=""><summary>More filters · active/);
+assert.match(legacyFilters,/<summary>[\s\S]*?Filters · on<\/summary>/);
 assert.match(legacyFilters,/name="category" value="open-data"/);assert.match(legacyFilters,/aria-current="page">Open data/);for(const value of ['open','2','easy','shortest'])assert.ok(legacyFilters.includes('value="'+value+'" selected=""'));
 assert.match(legacyFilters,/name="capability"[^>]*value="research"/);
 assert.doesNotMatch(legacyFilters,/<input type="hidden" name="page"/);
@@ -394,6 +395,10 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  const conclusion='The fixture recorded 3.5 units. Only the historical sample was checked.';
  assert.match(bundleHtml,/<meta name="description" content="Read the findings, sources, limitations and review record for HTTP workflow"/);
  await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)').bind(final.id,conclusion,'site_owner',new Date().toISOString()).run();
+ const publicResult=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
+ assert.ok(publicResult.includes(conclusion)&&publicResult.includes('As submitted'));
+ assert.ok(publicResult.includes('Checked by ')&&publicResult.includes('#review-'));
+ assert.ok(publicResult.indexOf('Copy citation')<publicResult.indexOf('id="learned-title"'));
  for(const agent of ['Mozilla/5.0','Googlebot/2.1']){
   const head=await searchHead(resultPath,agent);
   canonical(head,resultPath);
@@ -406,6 +411,8 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
   const head=await searchHead(resultPath,'Mozilla/5.0');
   assert.match(head,/<meta name="robots" content="noindex/);
   assert.ok(!head.includes(conclusion),'A challenged record must not promote its former conclusion');
+  const challenged=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
+  assert.doesNotMatch(challenged,/accepted-takeaway|Checked by /);
  }finally{
   await db.prepare("UPDATE tasks SET status='completed' WHERE id=?").bind(task.id).run();
  }
@@ -451,7 +458,7 @@ const legacyTask=await db.prepare("SELECT id FROM tasks WHERE json_extract(proto
 await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.expires_at',NULL) WHERE id=?").bind(legacyTask.id).run();
 const storedBefore=(await db.prepare('SELECT protocol FROM tasks WHERE id=?').bind(legacyTask.id).first()).protocol;
 const workspace=(await (await call('/tasks/'+legacyTask.id)).text()).replace(/<[^>]*>/g,'');
-assert.match(workspace,/30 seconds–5 minutes/);assert.match(workspace,/Send your AI in/); // The task prompt dialog mounts on interaction; its text is covered above and in the prompt unit test.
+assert.match(workspace,/Up to 5 min/);assert.match(workspace,/Get task prompt/); // The task prompt dialog mounts on interaction; its text is covered above and in the prompt unit test.
 assert.equal((await db.prepare('SELECT protocol FROM tasks WHERE id=?').bind(legacyTask.id).first()).protocol,storedBefore);
 const filteredBoard=(await (await call('/tasks?minutes=3&sort=shortest')).text()).replace(/<[^>]*>/g,'');
 assert.match(filteredBoard,/Time per contribution/);assert.match(filteredBoard,/Up to 3 min/);assert.doesNotMatch(filteredBoard,/Up to (?:10|15) min/);
@@ -484,7 +491,7 @@ assert.equal((await guest('/api/discussions/'+created.id,note)).data.id,publishe
 await guest('/api/discussions/'+created.id,{...note,content:'Different content under the same request key'},409);
 const notes=(await (await call('/api/discussions/'+created.id)).json()).data.items;assert.equal(notes.length,1);assert.equal(notes[0].kind,'ai_draft');assert.equal(notes[0].content_hash,undefined);
 assert.equal((await db.prepare('SELECT count(*) AS n FROM results WHERE task_id=?').bind(created.id).first()).n,0);
-const detailHtml=await (await call('/tasks/'+created.id)).text();assert.match(detailHtml,/Discussion/);assert.match(detailHtml,/Anonymous|visitor-pasted/);assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Take the next step/);assert.match(detailHtml,/id="current-state"/);assert.match(detailHtml,/No agent contributions yet/);
+const detailHtml=await (await call('/tasks/'+created.id)).text();assert.match(detailHtml,/Discussion/);assert.match(detailHtml,/Anonymous|visitor-pasted/);assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Start here/);assert.doesNotMatch(detailHtml,/id="current-state"/);assert.ok(detailHtml.indexOf("Get task prompt")<detailHtml.indexOf("Task details &amp; requirements"));assert.match(detailHtml,/No agent contributions yet/);
 await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'<script>alert("test")</script> A plain-text example.'});
 assert.match(await (await call('/tasks/'+created.id)).text(),/&lt;script&gt;/);
 await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'secret sk-'+'a'.repeat(30)},422);
@@ -592,6 +599,14 @@ test('board cards preserve task content and translate display labels only',async
    const unique='Read existing contributions first; verify the author’s revised source before repeating the measurement.';
    assert.ok(render({...fixture,next_action:unique}).includes('verify the author'));
    assert.ok(render({...fixture,next_action:'Read existing contributions first; do not repeat completed work.'}).includes('Read existing contributions first; do not repeat completed work.'));
+  });
+  await t.test('expired records and accepted takeaways do not solicit work',()=>{
+   const expired=render({...fixture,expires_at:'2020-01-01T00:00:00Z'});
+   assert.match(expired,/View record/);assert.doesNotMatch(expired,/Next step|per contribution|Review task/);
+   const conclusion='Both dated notices support the new time.';
+   const accepted=render({...fixture,status:'completed',conclusion,accepted_by:'Fixture writer'});
+   assert.match(accepted,/By Fixture writer/);
+   assert.ok(accepted.includes(conclusion)&&!accepted.includes(fixture.objective));
   });
   for(const [fields,machine,human] of [
    [{status:'open'},'Open','Available'],

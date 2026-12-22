@@ -32,7 +32,7 @@ try{
  for(const width of [390,768,1366])for(const theme of ['light','dark']){
   await page.setViewportSize({width,height:960});await page.emulateMedia({colorScheme:theme,reducedMotion:'reduce'});
   await themePage(publicURL+'/tasks',theme);await noOverflow(`Board ${width} ${theme}`);
-  const controls=page.locator('.board-filter-primary input:not([type=hidden]),.board-filter-primary select,.board-filter-primary button');
+  const controls=page.locator('.board-filter-primary input[type=search],.board-filter-primary button,.board-more-filters>summary');
   assert.equal(await controls.count(),3);
   await controls.first().focus();
   const boxes=[];
