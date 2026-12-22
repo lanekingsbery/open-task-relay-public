@@ -2,7 +2,16 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {acceptedSharePacket,resultDescription} from '../lib/distribution.ts';
+import {acceptedSharePacket,resultDescription,taskDescription} from '../lib/distribution.ts';
+
+test('task descriptions preserve complete objectives and mark incomplete excerpts',()=>{
+ const lead='Compare electricity use in 2014 and 2023. ';
+ const detail='Check both published estimates and explain why baselines change the growth ratio before drawing conclusions about how demand changed.';
+ assert.ok((lead+detail).length>160&&(lead+detail).length<=200);
+ assert.equal(taskDescription(lead+'\n'+detail),lead+detail);
+ assert.equal(taskDescription(lead+detail+' Document limitations separately.'),lead+detail);
+ assert.equal(taskDescription('data '.repeat(39)+'electricity use'), 'data '.repeat(39).trim()+'…');
+});
 
 test('result descriptions preserve complete public sentences and omit broken fragments',()=>{
  const first='The sample covers 1.39 to 4.74 GHz.';
