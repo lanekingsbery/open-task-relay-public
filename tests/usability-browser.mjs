@@ -58,6 +58,30 @@ try{
    await page.getByRole('button',{name:'Save reviewed draft',exact:true}).click();await page.getByRole('status').filter({hasText:'Draft saved. Ready to publish.'}).waitFor();assert.equal(posts.at(-1).confirm_review,true);assert.deepEqual(posts.at(-1).draft,edited);
    await page.getByRole('button',{name:'Publish task',exact:true}).click();await page.getByRole('status').filter({hasText:'Task published.'}).waitFor();assert.equal(posts.at(-1).draft_hash,'e'.repeat(64));assert.equal(posts.at(-1).expected_revision,3);
   }
+  // Completed work is selectable for a hold without reopening its handoff.
+  for(const width of [1366,390]){
+   data=structuredClone(moderation);posts=[];
+   const accepted={...data.tasks[0],moderation_status:'approved',accepted_result_id:resultId,status:'completed',revision:1};
+   data.tasks=[];data.editable=[accepted];data.editable_selection=null;
+   await page.setViewportSize({width,height:960});await page.goto(url);
+   await page.locator('#handoffs > summary').click();
+   data.editable_selection=accepted;
+   await page.locator('#handoffs select').first().selectOption(accepted.id);
+   await page.getByText('Privacy hold for this task',{exact:true}).click();
+   assert.equal(await page.locator('#handoffs .handoff-editor form').count(),0);
+   const hold=page.getByRole('button',{name:'Quarantine selected task'});
+   assert.equal(await hold.isDisabled(),true);
+   const reason='Synthetic private review';
+   await page.getByLabel('Private reason for quarantine').fill(reason);
+   data.editable=[];data.editable_selection=null;data.tasks=[{...accepted,moderation_status:'quarantined'}];
+   await hold.click();
+   await page.getByText('Restoring this task makes',{exact:false}).waitFor({state:'attached'});
+   assert.deepEqual(posts,[{task_id:accepted.id,decision:'quarantined',reason}]);
+   await page.locator('#proposals').getByLabel('Publication reason').fill('Synthetic review complete');
+   await page.getByRole('button',{name:'Restore task',exact:true}).click();
+   await page.getByRole('status').filter({hasText:'Task restored.'}).waitFor();
+   assert.equal(posts.length,2);assert.equal(posts[1].task_id,accepted.id);assert.equal(posts[1].decision,'approved');
+  }
   for(const width of [320,768,1366])for(const theme of ['light','dark']){
    data=structuredClone(moderation);await page.setViewportSize({width,height:960});await page.goto(url);await page.getByRole('button',{name:'Accept work',exact:true}).waitFor();
    await page.evaluate(t=>document.documentElement.classList.toggle('dark',t==='dark'),theme);
