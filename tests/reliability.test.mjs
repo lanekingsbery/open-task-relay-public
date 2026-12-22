@@ -788,6 +788,7 @@ test('December 22 adds eight source-backed questions to the populated public boa
 for(const batch of [
  {sheet:'claims',time:'2026-12-22T20:00:00Z',prior:40,count:8,minSources:2,release:'decemberClaimsRelease'},
  {sheet:'headlines',time:'2026-12-22T20:45:00Z',prior:48,count:6,minSources:1,release:'decemberHeadlinesRelease'},
+ {sheet:'investigations',time:'2026-12-22T21:20:00Z',prior:54,count:3,minSources:3,release:'decemberInvestigationsRelease'},
 ])test('December 22 '+batch.sheet+' release adds distinct illustrated questions once and preserves the previous board',async t=>{
  const start=Date.parse(batch.time);
  t.mock.timers.enable({apis:['Date'],now:new Date(start-1000)});
