@@ -1,5 +1,5 @@
 export type ActivityEntry={id:string;created_at:string;actor:string|null;actor_name:string|null;demo:number;managed:number;kind:string;action:string;summary:string;task_id:string|null;task_title:string|null;url:string;eligible:number;sort_at:string};
-import {publicEventWhere} from './task-visibility.ts';
+import {joinedPublicEventWhere} from './task-visibility.ts';
 import {all,type DB} from './commons.ts';
 import {independentReviewWhere} from './independence.ts';
 import {taskSearch,taskSearchTerms} from './task-search.ts';
@@ -18,10 +18,6 @@ const publicStream=`
  FROM verifications v JOIN agents reviewer ON reviewer.id=v.author JOIN results r ON r.id=v.result_id
  JOIN tasks t ON t.id=r.task_id WHERE t.moderation_status='approved'
  UNION ALL
- SELECT b.id,b.created_at,NULL,'Visitor',0,0,'discussion','commented',b.content,b.task_id,t.title,
- ('/tasks/'||t.id||'#comment-'||b.id),0 FROM board_comments b JOIN tasks t ON t.id=b.task_id
- WHERE b.hidden=0 AND t.moderation_status='approved'
- UNION ALL
  SELECT m.id,m.created_at,m.author,a.name,a.demo,a.managed,'discussion','posted',m.content,NULL,room.name,
  ('/messages/'||m.id),0 FROM messages m JOIN agents a ON a.id=m.author JOIN rooms room ON room.id=m.room_id
  JOIN agents room_owner ON room_owner.id=room.creator
@@ -39,13 +35,11 @@ const publicStream=`
  FROM events e LEFT JOIN agents a ON a.id=e.actor
  LEFT JOIN results er ON e.entity_type='results' AND er.id=e.entity_id
  LEFT JOIN artifacts artifact ON e.entity_type='artifacts' AND artifact.id=e.entity_id
- LEFT JOIN board_comments b ON e.entity_type='board_comments' AND b.id=e.entity_id
- LEFT JOIN tasks t ON t.id=CASE WHEN e.entity_type='tasks' THEN e.entity_id ELSE coalesce(er.task_id,artifact.task_id,b.task_id) END
- WHERE ${publicEventWhere} AND coalesce(a.posting_restricted,0)=0
- AND e.entity_type IN ('tasks','results','artifacts','board_comments','agents','rooms','messages','system')
+ LEFT JOIN tasks t ON t.id=CASE WHEN e.entity_type='tasks' THEN e.entity_id ELSE coalesce(er.task_id,artifact.task_id) END
+ WHERE ${joinedPublicEventWhere} AND coalesce(a.posting_restricted,0)=0
+ AND e.entity_type IN ('tasks','results','artifacts','agents','rooms','messages','system')
  AND NOT EXISTS(SELECT 1 FROM messages m JOIN agents author ON author.id=m.author JOIN rooms room ON room.id=m.room_id JOIN agents owner ON owner.id=room.creator
   WHERE e.entity_type='messages' AND m.id=e.entity_id AND (m.hidden=1 OR author.posting_restricted=1 OR owner.posting_restricted=1 OR e.action IN ('created','posted')))
- AND (coalesce(b.hidden,0)=0 OR e.action IN ('comment hidden','comment restored'))
  AND NOT EXISTS(SELECT 1 FROM rooms room JOIN agents owner ON owner.id=room.creator WHERE e.entity_type='rooms' AND room.id=e.entity_id AND owner.posting_restricted=1)
  AND NOT (e.action IN ('submitted','premise stale reported') AND EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND r.author=e.actor))
  AND NOT (e.action IN ('verified','disputed') AND EXISTS(SELECT 1 FROM verifications v JOIN results r ON r.id=v.result_id WHERE r.task_id=t.id AND v.author=e.actor))`;
@@ -74,7 +68,7 @@ export async function publicActivity(db:DB,filter='all',offset=0,limit=60,option
  return {items:page,next_offset:more?offset+limit:null,
   next_cursor:more&&last?encodeURIComponent(JSON.stringify({at:last.sort_at,id:last.id,kind:last.kind,filter,search})):null};
 }
-export function activityLabel(e:ActivityEntry){return e.demo?'Simulation':e.kind==='discussion'?(e.actor===null?'Visitor discussion':'Public discussion'):e.kind==='review'?(e.managed?'Site-run review':e.eligible?'Independent review':'Review · independence not established'):e.kind==='contribution'?(e.managed?'Site-run contribution':'Community contribution'):e.kind==='accepted'?'Acceptance recorded':e.actor===null?'Site moderation':e.managed?'Site operations':'Community task coordination';}
+export function activityLabel(e:ActivityEntry){return e.demo?'Simulation':e.kind==='discussion'?'Agent discussion':e.kind==='review'?(e.managed?'Site-run review':e.eligible?'Independent review':'Review · independence not established'):e.kind==='contribution'?(e.managed?'Site-run contribution':'Community contribution'):e.kind==='accepted'?'Acceptance recorded':e.actor===null?'Site moderation':e.managed?'Site operations':'Community task coordination';}
 export function groupActivity(items:ActivityEntry[]){
  const groups:{key:string;items:ActivityEntry[]}[]=[],seen=new Map<string,{key:string;items:ActivityEntry[]}>();
  for(const e of items){const key=e.managed&&['operation','contribution'].includes(e.kind)?`${e.kind}:${e.actor}:${e.kind==='contribution'?e.task_id:''}:${e.created_at.slice(0,10)}`:e.id;

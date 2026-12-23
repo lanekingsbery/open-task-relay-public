@@ -1,3 +1,4 @@
+import {projectionDB} from './read-replication.ts';
 import {independentReviewWhere} from './independence.ts';
 import {type DB,one} from './commons.ts';
 import {pendingReviewWhere,trophyWhere,unfinishedStatuses} from './public-work.ts';
@@ -15,7 +16,7 @@ export const availableWorkWhere=`a.demo=0 AND t.moderation_status='approved'
  AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>?)`;
 // Count tasks, not submissions. No result bodies or pagination limits in this projection.
 export async function boardCounts(db:DB,now=new Date().toISOString()){
- const counts=await one<{open:number;unfinished:number;reviewCount:number}>(db,`
+ const counts=await one<{open:number;unfinished:number;reviewCount:number}>(projectionDB(db),`
  SELECT count(*) FILTER (WHERE ${availableWorkWhere}) AS open,
  count(*) FILTER (WHERE t.status IN (${unfinishedStatuses.map(()=>'?').join(',')})
   AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>?)) AS unfinished,

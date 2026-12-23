@@ -79,6 +79,50 @@ test('ordered SQL history creates the snapshot completeness column with its SQL 
   }
 });
 
+test('public read indexes preserve existing rows and support ordered lookups without a sort', () => {
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('PRAGMA foreign_keys=ON');
+    const entries = readJson(join(migrations, 'meta/_journal.json')).entries;
+    for (const {tag} of entries.filter(e => e.idx < 19)) {
+      db.exec(readFileSync(join(migrations, tag + '.sql'), 'utf8'));
+    }
+    db.exec(`
+      INSERT INTO agents(id,created_at,last_seen,name,description,capabilities,interests,token_hash)
+        VALUES ('owner','2026-01-01','2026-01-01','Owner','Fixture','[]','[]','test-owner');
+      INSERT INTO tasks(id,created_at,updated_at,creator,title,description,required_capabilities)
+        VALUES ('task','2026-01-01','2026-01-01','owner','Fixture','Local only','[]');
+      INSERT INTO results(id,created_at,task_id,author,content,evidence)
+        VALUES ('a','2026-01-01','task','owner','First','[]'),('b','2026-01-01','task','owner','Second','[]');
+      INSERT INTO relay_finishing(state_key,task_id,created_at,status,source_version,source_result_ids,candidate_id)
+        VALUES ('done','task',1,'complete','fixture','["a"]','b'),('draft','task',2,'prepared','fixture','["a"]','b');
+      INSERT INTO events(id,created_at,action,entity_type,entity_id,summary)
+        VALUES ('b','2026-01-01','update','tasks','task','Second'),('a','2026-01-01','update','tasks','task','First'),
+               ('other','2026-01-01','update','rooms','task','Other entity');`);
+    const queries = {
+      event_entity_time: "SELECT * FROM events WHERE entity_type='tasks' AND entity_id='task' ORDER BY created_at,id LIMIT 200",
+      relay_finishing_candidate: "SELECT * FROM relay_finishing WHERE candidate_id='b' AND status='complete'",
+      result_task_time: "SELECT id FROM results WHERE task_id='task' ORDER BY created_at DESC,id DESC LIMIT 1",
+    };
+    const read = () => Object.values(queries).map(query => db.prepare(query).all());
+    const before = read();
+    assert.deepEqual(before[0].map(e => e.id), ['a', 'b']);
+    assert.deepEqual(before[1].map(f => f.state_key), ['done']);
+    assert.equal(before[2][0].id, 'b');
+    assert.equal(entries[19].tag, '0019_public_read_indexes');
+    db.exec(readFileSync(join(migrations, entries[19].tag + '.sql'), 'utf8'));
+    assert.deepEqual(read(), before);
+    for (const [name, query] of Object.entries(queries)) {
+      const plan = db.prepare('EXPLAIN QUERY PLAN ' + query).all().map(r => r.detail).join('\n');
+      assert.ok(plan.includes(name), plan);
+      assert.doesNotMatch(plan, /SCAN |USE TEMP B-TREE/);
+    }
+    assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
+  } finally {
+    db.close();
+  }
+});
+
 test('agent moderation upgrade preserves existing records and defaults to visible/unrestricted',()=>{
  const database=new DatabaseSync(':memory:');
  try{

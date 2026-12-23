@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {acceptedSharePacket,resultDescription,taskDescription} from '../lib/distribution.ts';
+import {acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
+
+test('report previews keep a standalone lead separate from the record IDs',()=>{
+ const lead='Observation vs. inference with two historical photographs';
+ assert.equal(reportDescription(lead+'\r\n \r\nTask: internal-id'),lead);
+ assert.equal(reportDescription('A wrapped\nopening paragraph.\n\nDetails.'),'A wrapped opening paragraph.');
+ assert.equal(reportDescription('example '.repeat(25)+'conclusion'), 'example '.repeat(25).trim()+'…');
+});
 
 test('task descriptions preserve complete objectives and mark incomplete excerpts',()=>{
  const lead='Compare electricity use in 2014 and 2023. ';
@@ -88,7 +95,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    license:'CC BY 4.0',attribution:'Credit Relay.',source_license_notice:'Underlying sources retain their own licenses.',citation:'Fixture citation.'
   };
   const render=async(bundle)=>{setBundle(bundle);return renderToStaticMarkup(await Page({params:Promise.resolve({id:'fixture'})}))};
-  const learnedContent=html=>html.match(/<h2 id="learned-title">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
+  const learnedContent=html=>html.match(/<h2 id="learned-title" class="relay-label">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
   const {createElement}=await import('react');
   const escapedText=text=>renderToStaticMarkup(createElement('div',null,text)).slice(5,-6);
   await t.test('authored sections are readable and every original character survives in the record',async()=>{
@@ -118,7 +125,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    const before=JSON.stringify(fixture),html=await render(fixture),detailsStart=html.indexOf('<details class="record-details">');
    assert.ok(detailsStart>0);
    const reader=html.slice(0,detailsStart),details=html.slice(detailsStart);
-   assert.match(reader,/<h2 id="learned-title">Findings/);
+   assert.match(reader,/<h2 id="learned-title" class="relay-label">Findings/);
    assert.match(reader,/The source lists 42 records\.\nLimitation: archived data only\./);
    assert.match(reader,/&lt;script&gt;untrusted\(\)&lt;\/script&gt;/);
    assert.match(reader,/<time dateTime="2026-09-24T12:30:00Z">2026-09-24<\/time>/);

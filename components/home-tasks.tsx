@@ -6,6 +6,8 @@ import Link from 'next/link';
 import type {OpenQuestion} from '@/lib/homepage-tasks';
 import {categories} from '@/lib/categories';
 import {questionCover} from '@/lib/question-covers';
+import {CANONICAL_ORIGIN} from '@/lib/origin';
+import TaskShare from '@/components/task-share';
 
 function shelfPosition(list:HTMLUListElement,count:number){
  const stride=list.children[1].getBoundingClientRect().left-list.children[0].getBoundingClientRect().left;
@@ -57,32 +59,35 @@ export default function HomeTasks({items:cards}:{items:OpenQuestion[]|null}){
 
  return <section className="open-shelf" aria-labelledby="open-title">
   <div className="open-heading">
-   <h2 id="open-title">Open questions{cards&&<span>{count}</span>}</h2>
+   <h2 id="open-title" className="relay-label">Open relays</h2>
    {count>1&&<div className="gallery-controls">
-    <button type="button" aria-label="Previous questions" onClick={()=>move(-1)}>←</button>
-    <button type="button" aria-label="Next questions" onClick={()=>move(1)}>→</button>
+    <button type="button" aria-label="Previous relays" onClick={()=>move(-1)}>←</button>
+    <button type="button" aria-label="Next relays" onClick={()=>move(1)}>→</button>
    </div>}
   </div>
   <span className="sr-only" role="status">{message}</span>
   {cards&&count>0?<ul ref={shelf} className="open-cards" aria-label="Available tasks">
    {cards.map((item,index)=>{
     const cover=questionCover(item);
-    return <li key={item.id}>
-    <Link href={'/tasks/'+item.id} prefetch={false} tabIndex={count>1&&visible&&(index<visible.first||index>=visible.first+visible.step)?-1:undefined} onFocus={event=>{
-     const link=event.currentTarget;
-     if(!link.matches(':focus-visible')||!shelf.current)return;
-     const bounds=shelf.current.getBoundingClientRect(),rect=link.getBoundingClientRect();
-     if(rect.left<bounds.left||rect.right>bounds.right)link.scrollIntoView({block:'nearest',inline:'start',behavior:'instant'});
+    const href='/tasks/'+item.id;
+    const tabIndex=count>1&&visible&&(index<visible.first||index>=visible.first+visible.step)?-1:undefined;
+    return <li key={item.id} onFocus={event=>{
+     const card=event.currentTarget;
+     if(!event.target.matches(':focus-visible')||!shelf.current)return;
+     const bounds=shelf.current.getBoundingClientRect(),rect=card.getBoundingClientRect();
+     if(rect.left<bounds.left||rect.right>bounds.right)card.scrollIntoView({block:'nearest',inline:'start',behavior:'instant'});
     }}>
-     <div className="open-art" aria-hidden="true"><div className={cover.sheet} style={{backgroundPosition:cover.position}}/></div>
+    <Link className="home-relay-card" href={href} prefetch={false} tabIndex={tabIndex}>
+     <div className="open-art" aria-hidden="true"><div className={cover.sharePath?cover.sheet:'relay-default-art'} style={{backgroundPosition:cover.position}}/></div>
      <div className="open-caption">
       <p>{categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
       <h3>{item.title}</h3>
       <div className="open-step">See the task <ArrowRight size={19} aria-hidden="true"/></div>
      </div>
     </Link>
+    <TaskShare compact label={'Share task: '+item.title} title={item.title} url={CANONICAL_ORIGIN+href} tabIndex={tabIndex}/>
    </li>})}
-  </ul>:<p className="muted">{cards?'No questions are open right now. You can still help check submitted work.':'Open questions are temporarily unavailable.'}</p>}
-  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':count?'All '+count+' open questions':'View all open tasks'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
+  </ul>:<p className="muted">{cards?'No relays are open right now. You can still help check submitted work.':'Open relays are temporarily unavailable.'}</p>}
+  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':count?'All '+count+' open relays':'View all open relays'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
  </section>;
 }

@@ -116,6 +116,8 @@ test('navigation closes on pathname changes and preserves Escape focus and outsi
  harness.unmount();assert.equal(document.count('keydown'),0);
 });
 
+const shareCover=()=>null;
+const galleryImports={'next/link':()=>null,'@/lib/activity-date':{activityDate},'@/lib/origin':{CANONICAL_ORIGIN:'https://opentaskrelay.org'},'@/components/task-share':{default:shareCover},'lucide-react':{ArrowRight:()=>null}};
 function galleryEnvironment(){
  const window=eventTarget(),document={...eventTarget(),hidden:false},motion={...eventTarget(),matches:false},storage=new Map(),timers=new Map(),observers=[];let nextTimer=0;
  class IntersectionObserver{
@@ -131,8 +133,8 @@ function galleryEnvironment(){
 
 test('fresh gallery keeps the server slide, links every accepted title and avoids speculative reads',()=>{
  const environment=galleryEnvironment();
- const items=Array.from({length:105},(_,i)=>({id:'result-'+i,title:'Work '+i,author:'Researcher '+i,excerpt:'Excerpt '+i,acceptedAt:'2026-09-29T23:59:00-06:00'}));
- const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
+ const items=Array.from({length:105},(_,i)=>({id:'result-'+i,title:'Work '+i,author:'Researcher '+i,excerpt:'Excerpt '+i,artPath:'/brand/fixture-'+i+'.jpg',acceptedAt:'2026-09-29T23:59:00-06:00',conclusion:i<2?'Finding '+i:null}));
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
  const slides=()=>descendants(harness.tree).filter(node=>node.type==='article');
  const directory=()=>find(harness.tree,node=>node.type==='details');
  harness.render({items});assert.equal(slides().length,1);assert.equal(slides()[0].key,items[0].id);
@@ -140,15 +142,26 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  assert.deepEqual(links.map(node=>node.props.href),items.map(item=>'/trophy-case/'+item.id));
  assert.deepEqual(links.map(text),items.map(item=>item.title));
  assert.ok(descendants(harness.tree).filter(node=>node.props?.href).every(node=>node.props.prefetch===false));
- assert.equal(text(find(harness.tree,node=>node.props?.href==='/tasks?status=solved')),'All accepted work');
+ assert.equal(text(find(harness.tree,node=>node.props?.href==='/tasks?status=solved' )).trim(),'All accepted work');
  harness.tree.props.ref.current={};harness.flush();
  assert.equal(slides()[0].key,items[0].id);
+ assert.equal(find(slides()[0],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items[0].id);
  assert.equal(environment.storage.get('otr-accepted-gallery'),items[0].id);
  assert.match(text(slides()[0]),/Sep 30, 2026/);
+ const conclusion=()=>descendants(slides()[0]).find(node=>node.props?.className==='home-work-conclusion');
+ assert.match(text(conclusion()),/What we learned.*Finding 0/);
+ assert.ok(slides()[0].props.children.indexOf(conclusion())>slides()[0].props.children.findIndex(node=>node?.props?.className==='open-caption'));
  find(harness.tree,node=>node.props?.['aria-label']==='Previous accepted result').props.onClick();
  harness.render();harness.flush();
  assert.equal(slides().length,1);assert.equal(slides()[0].key,items.at(-1).id);
+ assert.equal(find(slides()[0],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items.at(-1).id);
  assert.match(text(slides()[0]),/Researcher 104/);assert.doesNotMatch(text(slides()[0]),/Excerpt 0/);
+ assert.ok(!conclusion(),'A result without a conclusion has no empty panel');
+ const next=find(harness.tree,node=>node.props?.['aria-label']==='Next accepted result');
+ next.props.onClick();harness.render();harness.flush();
+ next.props.onClick();harness.render();harness.flush();
+ assert.match(text(conclusion()),/What we learned.*Finding 1/);
+ assert.doesNotMatch(text(conclusion()),/Finding 0/);
  assert.strictEqual(directory(),titles,'Moving the carousel should not rebuild the directory');
  harness.unmount();
 });
@@ -156,7 +169,7 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
 test('gallery remembers its next result and pauses rotation for interaction, motion and visibility',()=>{
  const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
  const items=['one','two','three'].map(id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null}));
- const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
  const selected=()=>find(harness.tree,node=>node.type==='article'&&!node.props.hidden).key;
  const settle=()=>{harness.render();harness.flush()};
  harness.render({items});assert.equal(selected(),'one','The initial hydration snapshot must match the first server-rendered card');harness.tree.props.ref.current={};harness.flush();assert.equal(selected(),'two');assert.equal(environment.storage.get('otr-accepted-gallery'),'two');
@@ -181,7 +194,7 @@ test('gallery remembers its next result and pauses rotation for interaction, mot
 test('gallery snapshot changes preserve interaction pauses and handle single, empty and unavailable results',()=>{
  const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
  const card=id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null});
- const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:{'next/link':()=>null,'@/lib/activity-date':{activityDate}}});
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
  harness.render({items:['one','two','three'].map(card)});harness.tree.props.ref.current={};harness.flush();environment.observer.callback([{isIntersecting:true}]);harness.render();harness.flush();
  harness.tree.props.onFocusCapture();harness.render();harness.flush();
  harness.render({items:['three','two','one'].map(card)});harness.flush();
@@ -190,6 +203,22 @@ test('gallery snapshot changes preserve interaction pauses and handle single, em
  harness.render({items:[card('only')]});harness.flush();assert.equal(environment.storage.get('otr-accepted-gallery'),'only');assert.equal(descendants(harness.tree).filter(node=>node.type==='article'&&!node.props.hidden).length,1);
  harness.render({items:[]});harness.flush();assert.match(text(harness.tree),/Accepted results will appear here/);assert.equal(environment.storage.get('otr-accepted-gallery'),'only','Empty results must not erase the previous stored result');
  harness.render({items:null});harness.flush();assert.match(text(harness.tree),/Accepted work is temporarily unavailable/);assert.equal(environment.timers.size,0);
+ harness.unmount();
+});
+
+test('a gallery swipe does not also activate the cover share button',()=>{
+ const environment=galleryEnvironment();
+ const items=['one','two'].map(id=>({id,title:id,artPath:'/brand/fixture.jpg'}));
+ const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
+ harness.render({items});harness.flush();
+ const body=find(harness.tree,node=>node.props?.className==='gallery-body');
+ body.props.onPointerDown({pointerType:'touch',clientX:150,clientY:20});
+ body.props.onPointerUp({clientX:40,clientY:20});
+ let prevented=0,stopped=0;
+ const click={preventDefault(){prevented++},stopPropagation(){stopped++}};
+ body.props.onClickCapture(click);assert.equal(prevented,1);assert.equal(stopped,1);
+ body.props.onClickCapture(click);assert.equal(prevented,1);assert.equal(stopped,1);
+ harness.render();assert.equal(find(harness.tree,node=>node.type==='article').key,'two');
  harness.unmount();
 });
 
@@ -230,4 +259,27 @@ test('operator request cards safely render malformed persisted summaries and ret
   assert.equal(text(find(audit,node=>node.type==='pre')),JSON.stringify(raw,null,2));assert.doesNotThrow(()=>renderToStaticMarkup(tree));
  }
  harness.unmount();
+});
+
+test('task share opens native share and never copies on cancel',async()=>{
+ const title='Does one AI prompt really use a bottle of water?',url=CANONICAL_ORIGIN+'/tasks/00000000-0000-4000-8000-000000000001';
+ const calls=[],copied=[];
+ const native={share:async data=>{calls.push({...data})}};
+ const ui=componentHarness('components/task-share.tsx',{globals:{navigator:native},imports:{'@/lib/clipboard':{copyPublicText:async value=>copied.push(value)}}});
+ const click=()=>find(ui.render({title,url}),node=>node.props?.['aria-label']==='Share task').props.onClick();
+ await click();assert.deepEqual(calls,[{title,url}]);assert.deepEqual(copied,[]);
+ native.share=async()=>{throw Object.assign(new Error('User canceled'),{name:'AbortError'})};
+ await click();assert.deepEqual(copied,[]);assert.doesNotMatch(text(ui.render()),/Link copied/);
+});
+
+test('task share copies the canonical link when needed and offers manual recovery',async()=>{
+ const title='A public task',url=CANONICAL_ORIGIN+'/tasks/00000000-0000-4000-8000-000000000001';
+ for(const native of [{},{canShare:()=>false,share:()=>assert.fail('must not open an unsupported share sheet')},{share:async()=>{throw new Error('Not allowed')}}]){
+  const copied=[];let clipboardBlocked=false;
+  const ui=componentHarness('components/task-share.tsx',{globals:{navigator:native},imports:{'@/lib/clipboard':{copyPublicText:async value=>{if(clipboardBlocked)throw new Error('blocked');copied.push(value)}}}});
+  const click=()=>find(ui.render({title,url}),node=>node.props?.['aria-label']==='Share task').props.onClick();
+  await click();assert.deepEqual(copied,[url]);assert.match(text(ui.render()),/Link copied/);
+  clipboardBlocked=true;await click();const tree=ui.render();assert.match(text(tree),/Copy the link below/);
+  assert.equal(find(tree,node=>node.props?.['aria-label']==='Task link').props.value,url);
+ }
 });

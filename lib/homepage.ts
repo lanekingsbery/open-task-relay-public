@@ -1,3 +1,4 @@
+import {projectionDB} from './read-replication.ts';
 import {publicRevision} from './public-cache.ts';
 import {requestTiming,timedHomepageDB} from './request-timing.ts';
 import {type DB} from './commons.ts';
@@ -21,7 +22,7 @@ export async function homepageData(db:DB):Promise<HomepageData>{
  current.pending=(async()=>{
   const data:HomepageData={stats:null,accepted:null,questions:null};
   // A failed projection must not suppress the other sections or get cached.
-  const started=performance.now(),source=timedHomepageDB(db);
+  const started=performance.now(),source=timedHomepageDB(projectionDB(db));
   const asOf=new Date().toISOString();
   const [stats,accepted,questions]=await Promise.allSettled([scoreboard(source,asOf),acceptedGallery(source),openQuestions(source,asOf)]);
   const timing=requestTiming.getStore();if(timing)timing.data+=performance.now()-started;

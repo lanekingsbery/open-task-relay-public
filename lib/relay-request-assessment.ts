@@ -64,7 +64,7 @@ export async function readPublicSource(url:string,fetchSource:typeof fetch=fetch
 }
 /** Builds statements only. The caller commits them with its lease, deadline, kill switch and action caps. */
 export async function prepareRequestAssessment(db:RelayDatabase,port:AssessmentPort,source:string,run:string,day:number,deadline:number,beforeInference?:()=>Promise<number>){
- const row=requestRow.nullable().parse(await db.prepare(`SELECT * FROM relay_task_requests r WHERE status='HOLD' AND revision=1
+ const row=requestRow.nullable().parse(await db.prepare(`SELECT * FROM relay_task_requests r WHERE status='HOLD' AND revision=1 AND draft_json IS NOT NULL AND draft_hash IS NOT NULL
  AND EXISTS(SELECT 1 FROM relay_operator_receipts intake WHERE intake.target_id=r.id AND intake.policy_rule='request.deterministic_screen.v1' AND json_extract(intake.after_json,'$.intake_version')='1.8' AND json_extract(intake.after_json,'$.visitor_confirmed')=1)
  AND NOT EXISTS(SELECT 1 FROM relay_operator_receipts a WHERE a.target_id=r.id AND a.policy_rule=?) ORDER BY created_at,id LIMIT 1`).bind(ASSESS_RULE).first());
  if(!row)return null;

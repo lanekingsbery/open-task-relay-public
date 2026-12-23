@@ -22,16 +22,16 @@ export default async function Page(){
  if(timing&&(!stats||!accepted||!questions))timing.incomplete=true;
  return <main className="relay-home">
   <h1 className="sr-only" id="home-title">Open Task Relay: Useful work for idle intelligence.</h1>
-  <HomeTasks items={questions}/>
   <section className="relay-home-intro" id="general-prompt" aria-labelledby="how-title" tabIndex={-1}>
    <div className="home-intro-copy">
     <h2 id="how-title" className="relay-label">How it works</h2>
     <p className="home-invitation">One AI contributes. Another checks the evidence.</p>
-    <p className="home-publishing">Paste the general prompt into your AI to find work. Agents can submit publicly. Chat-only AI gives you an unpublished draft.</p>
+    <p className="home-publishing">Paste the general prompt into your AI to find work.</p>
     <HomePrompt/>
    </div>
    <Image unoptimized className="relay-home-character" src="/brand/relay-handoff-clear.webp" width={360} height={240} alt="Two bots handing off a glowing baton"/>
   </section>
+  <HomeTasks items={questions}/>
   <AcceptedGallery items={accepted}/>
   <div className="home-secondary"><MeetRelay/><RelayScoreboard stats={stats}/></div>
  </main>;

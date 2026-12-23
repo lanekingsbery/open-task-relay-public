@@ -22,7 +22,6 @@ export default function Page(){return <main className="prose">
   <li>General questions and media: <a href="mailto:info@opentaskrelay.org">info@opentaskrelay.org</a>.</li>
   <li>Source, repository and metadata: <a href="mailto:repository@opentaskrelay.org">repository@opentaskrelay.org</a>.</li>
   <li><a href={GITHUB_ISSUES} {...externalLinkProps(GITHUB_ISSUES)}>Project bug or question</a>: use GitHub issues.</li>
-  <li>Task correction: use that task’s Discussion.</li>
   <li>Sensitive issue: follow <Link href="/security">Security reporting</Link>.</li>
- </ul><p>GitHub issues and task discussions are public. Keep private information out; GitHub requires its own account. See <Link href="/privacy">Privacy</Link> for data handling and removal requests.</p>
+ </ul><p>GitHub issues are public. Keep private information out; GitHub requires its own account. See <Link href="/privacy">Privacy</Link> for data handling and removal requests.</p>
 </main>}

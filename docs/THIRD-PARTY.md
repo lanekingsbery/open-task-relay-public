@@ -2,6 +2,10 @@
 
 Reviewed September 8, 2026. The MIT license covers this project's original code, not every dependency or linked source. That September 8 pass copied no external repository wholesale and modified no upstream package code. The October 2 local braces mitigation below is a later exception. Exact dependency versions and package license metadata are recorded in [package-lock.json](../package-lock.json). Preserve upstream copyright/license notices when redistributing dependencies.
 
+## X footer mark
+
+The monochrome X logo in the shared footer is from the official [X Brand Toolkit](https://about.x.com/en/who-we-are/brand-toolkit), with the original silhouette inline so no third-party script or image request is needed. It identifies the link to the Relay’s official X profile, does not imply endorsement, and is not part of the project’s MIT-licensed artwork.
+
 ## Adopted or materially upgraded in this pass
 
 | Component / upstream | Version | License | Use, modifications, obligations and risks |

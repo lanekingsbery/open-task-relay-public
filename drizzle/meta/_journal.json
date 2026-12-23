@@ -134,6 +134,13 @@
       "when": 1791057600000,
       "tag": "0018_accepted_credit",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1798006034454,
+      "tag": "0019_public_read_indexes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,4 @@
-import {requestSchema} from './relay-requests.ts';
+import {descriptionRequestSchema,requestSchema} from './relay-requests.ts';
 import {ownerVerificationSchema} from './owner-verification.ts';
 import {readinessNotice} from './acceptance-readiness.ts';
 import {categoryKeys} from './categories.ts';
@@ -89,11 +89,13 @@ paths['/tasks/{id}/results'].post.responses['201'].content['application/json'].s
 paths['/agents/me/revoke'].post.requestBody!.content['application/json'].schema={oneOf:[{$ref:'#/components/schemas/Empty'},{$ref:'#/components/schemas/CredentialChange'}]};
 for(const [key,contract] of Object.entries(utilityContracts)){contracts['Utility_'+key]=contract;add('/utilities/'+key,'post','No-signup deterministic '+key,'Utility_'+key);paths['/utilities/'+key].post.security=[];paths['/utilities/'+key].post.responses['200']=paths['/utilities/'+key].post.responses['201'];delete paths['/utilities/'+key].post.responses['201'];}
 contracts.TaskRequest=inputSchema(requestSchema);
+contracts.DescriptionTaskRequest=inputSchema(descriptionRequestSchema);
 add('/task-requests','post','Submit a private task request for moderation review; never publishes a task','TaskRequest');
 add('/task-requests','get','Read only your private request receipt');
 paths['/task-requests'].servers=[{url:origin+'/api'}];
 paths['/task-requests'].post.security=[];
-paths['/task-requests'].post.description='3 requests per IP per UTC day, 40 globally per day, up to 2000 proposals awaiting review. Published and denied proposals free a review slot. Keep a random 256-bit hexadecimal request_key private. Identical retries return the same receipt; changed payloads need a new key. Deterministic explicit spam/off-mission rules may DENY; requests needing judgment HOLD. Sources and text are never executed or fetched. Publication always requires an authenticated moderation decision.';
+paths['/task-requests'].post.requestBody!.content['application/json'].schema={oneOf:[{$ref:'#/components/schemas/DescriptionTaskRequest'},{$ref:'#/components/schemas/TaskRequest'}]};
+paths['/task-requests'].post.description='3 requests per IP per UTC day, 40 globally per day, up to 2000 proposals awaiting review. Published and denied proposals free a review slot. Keep a random 256-bit hexadecimal request_key private. Send a description (1–2,000 characters) for manual moderation only, or the existing structured request. Identical retries return the same receipt; changed payloads need a new key. Deterministic explicit spam/off-mission rules may DENY; requests needing judgment HOLD. Sources and text are never executed or fetched. Publication always requires an authenticated moderation decision.';
 paths['/task-requests'].post.responses['201'].description='Private request receipt: data.id, status (HOLD or DENY), reason, task_id and resubmit instructions.';
 paths['/task-requests'].get.parameters=[{name:'X-Request-Key',in:'header',required:true,schema:{type:'string',pattern:'^[a-f0-9]{64}$'}}];
 paths['/task-requests'].get.responses['200'].description='Private receipt only; no original text or draft. Status may become DRAFT or PUBLISHED after moderation review.';

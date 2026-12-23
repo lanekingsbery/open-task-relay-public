@@ -1,13 +1,16 @@
-import {relayChatResponse,type ChatEnv} from './relay-chat-api.ts';
+import type {ChatEnv} from './relay-chat-api.ts';
+import {relayPublicChatResponse} from './relay-public-chat.ts';
 import {oaiResponse,oaiReportResponse} from '../lib/oai-pmh.ts';
 import {relayOperatorResponse} from './relay-operator-api.ts';
 import {scheduledRelayShadow} from './relay-scheduled.ts';
 import {withIndexNow,indexNowVerificationResponse} from '../lib/indexnow';
 import {indexNowConfig} from '../lib/indexnow-config';
+import {readPressure} from './read-pressure.ts';
 import {homepageEdge,invalidateHomepageHTML} from './homepage-edge';
 import {operationalResponse,type OperationsEnv} from './operations';
 import {ownerRequest,type OwnerEnv} from './owner-access';
 import {publicPage} from './public-pages';
+import {publicReadLimit,type PublicReadEnv} from './public-read-limit.ts';
 import {transportOrigin,CANONICAL_ORIGIN,STAGING_ORIGIN} from '../lib/origin';
 import {DISCOVERY_LISTINGS,HOME_BADGES,SOURCE_BADGES} from '../lib/project-links';
 import {invalidateHomepage} from '../lib/homepage-cache';
@@ -22,9 +25,10 @@ import handler from "vinext/server/app-router-entry";
 const discoveryDocuments=new Set(['/skill.md','/agents.json','/openapi.json','/egress.json']);
 const publicMachineReads=new Set([...discoveryDocuments,'/api/tasks','/api/solved','/api/reviews','/api/health']);
 
-interface Env extends OwnerEnv, OperationsEnv, Partial<RelaySchedulerBindings>, ChatEnv {
+interface Env extends OwnerEnv, OperationsEnv, Partial<RelaySchedulerBindings>, ChatEnv, PublicReadEnv {
   OAI_ADMIN_EMAIL?: string;
   INDEXNOW_KEY?: string;
+  RELAY_READ_REPLICATION?: string;
   ASSETS: Fetcher;
   DB: D1Database;
   IMAGES: {
@@ -134,16 +138,20 @@ const routed = {
     const started=performance.now(),nonce=scriptNonce();
     const response=request.method==='OPTIONS'&&discoveryDocuments.has(url.pathname)
       ?new Response(null,{status:204,headers:{'Allow':'GET, HEAD, OPTIONS','Access-Control-Allow-Origin':'*','Access-Control-Allow-Methods':'GET, HEAD, OPTIONS','Access-Control-Allow-Headers':'Accept','Access-Control-Max-Age':'600'}})
-      :await relayChatResponse(request,env)??await relayOperatorResponse(request,env)??await application.fetch(request,env,ctx,nonce);
+      :await relayPublicChatResponse(request,env)??await relayOperatorResponse(request,env)??await application.fetch(request,env,ctx,nonce);
     const headers=new Headers(response.headers);
     if(refreshPublic)headers.set('X-Relay-Data-Cache','refreshed');
     // Successful writes in this isolate refresh the homepage immediately;
     // Other locations validate the event revision before reusing a projection.
     if(url.pathname!=='/api/relay/chat'&&!['GET','HEAD','OPTIONS'].includes(request.method)&&response.ok){invalidateHomepage(env.DB);ctx.waitUntil(invalidateHomepageHTML(CANONICAL_ORIGIN));}
     if((['/','/tasks','/activity','/agent-guide'].includes(pagePath)||/^\/(?:tasks|trophy-case|artifacts|reports|results|agents|rooms|archive)(?:\/|$)/.test(pagePath))&&['GET','HEAD'].includes(request.method)){
-      // Render each response normally; cache only the public D1 projection.
-      // No shared HTML cache can mix framework RSC or authenticated variants.
-      if(pagePath!=='/agent-guide')headers.set('Cache-Control','no-store');
+      // Vinext marks every nonce render private, including these public routes.
+      // Normalize only the framework default on cacheable document paths. The
+      // owner, cookie and Set-Cookie checks below still force private delivery.
+      const control=headers.get('Cache-Control')||'';
+      const publicRender=(pagePath==='/'||/^\/tasks\/[a-f0-9-]{36}$/.test(pagePath))&&
+        control==='private, no-cache, no-store, max-age=0, must-revalidate';
+      if(pagePath!=='/agent-guide')headers.set('Cache-Control',!publicRender&&/private/i.test(control)?'private, no-store':'no-store');
       headers.append('Server-Timing',`app;dur=${(performance.now()-started).toFixed(1)}`);
     }
     if(['GET','HEAD'].includes(request.method)&&response.status===200&&!request.headers.has('authorization')&&!headers.has('set-cookie')){
@@ -216,7 +224,11 @@ const worker = {async scheduled(controller:{cron:string;scheduledTime:number},en
     for(const key of [...headers.keys()])if(key.startsWith('oai-'))headers.delete(key);
     request=new Request(request,{headers});
   }
-  const rendered=await withIndexNow(request,ctx,indexing,()=>homepageEdge(request,()=>publicPage(request,()=>routed.fetch(request,env,ctx),ctx),ctx,env.DB));
+  // Shed bursts before even the D1 revision check or API rate-counter write.
+  const rendered=await publicReadLimit(request,env) ??
+    await readPressure.run(request,reduced=>withIndexNow(request,ctx,indexing,()=>
+      homepageEdge(request,()=>publicPage(request,()=>routed.fetch(request,env,ctx),ctx),ctx,env.DB,
+        {reduced,replicas:env.RELAY_READ_REPLICATION==='true'})));
   const response=await deliverDocument(rendered);
   if(!STAGING_ORIGIN)return response;
   const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('X-Relay-Environment','staging');

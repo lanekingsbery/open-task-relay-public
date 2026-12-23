@@ -1,9 +1,10 @@
+import {projectionDB} from './read-replication.ts';
 import {acceptedContributorNames} from './accepted-contributors.ts';
 import {ownerCompletionWhere} from './finishing-review.ts';
 import {taskSearchTerms,taskSearchText} from './task-search.ts';
 import {taskContentVisible} from './task-visibility.ts';
 import {firstReviewWhere} from './first-review.ts';
-import {taskAcceptanceReady,taskReviewFields,completionReviewWhere} from './acceptance-readiness.ts';
+import {taskAcceptanceReady,taskReviewProjection,taskIndependentCheckCount,taskCompletionReviewNeeded} from './acceptance-readiness.ts';
 import {independentReviewWhere} from './independence.ts';
 import {type DB,type TaskRecord,type Readiness,all,one,expireClaims,quarantinedTaskStub} from './commons.ts';
 import {ensureLaunchProblems} from './seed-problems.ts';
@@ -13,6 +14,16 @@ export const trophyWhere=`t.moderation_status='approved' AND t.status='completed
 // Once a problem has an accepted result, its other proposals leave this queue.
 export const pendingReviewWhere=firstReviewWhere;
 export const unfinishedStatuses=['open','claimed','in_progress','submitted','verified','disputed'];
+const contributionCount='(SELECT count(*) FROM results r WHERE r.task_id=t.id)';
+const needsFirstReview=`EXISTS(SELECT 1 FROM results r JOIN agents producer ON producer.id=r.author WHERE r.task_id=t.id AND ${pendingReviewWhere})`;
+const boardOrders:Record<string,string>={
+ best:'completion_review_needed DESC,t.launch_mission DESC,needs_independent_check DESC',
+ review:'completion_review_needed DESC,needs_independent_check DESC,t.launch_mission DESC',
+ newest:'t.created_at DESC',
+ shortest:"min(5,max(1,coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes'),5))) ASC",
+ progress:'independent_check_count DESC,contribution_count DESC',
+ featured:'t.launch_mission DESC'
+};
 export async function trophies(db:DB,category='',limit=100,offset=0){if(typeof category!=='string')category='';return all<TaskRecord & {content:string;evidence:string[];author:string;author_name:string}>(db,`SELECT t.*,r.content,r.evidence,r.author,${acceptedContributorNames} AS author_name FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} ${category?"AND json_extract(t.protocol,'$.category')=?":""} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?`,...(category?[category]:[]),limit,offset);}
 export async function publicProblems(db:DB,q:Record<string,string|undefined>,options:{featured?:boolean;prepared?:boolean;pageWindow?:boolean;limit?:number;offset?:number;matchingCount?:boolean;taskFilter?:{where:string;values:unknown[]}}={}){
  q=Object.fromEntries(Object.entries(q).filter(([,v])=>typeof v==='string'));
@@ -21,9 +32,9 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  for(const term of taskSearchTerms(q.search)){where.push(`instr(${taskSearchText},?)>0`);args.push(term)}
  const status=q.status||'active';
  if(status==='pending-review'){
-  where.push(`EXISTS(SELECT 1 FROM results r JOIN agents producer ON producer.id=r.author WHERE r.task_id=t.id AND ${pendingReviewWhere})`);
+  where.push(needsFirstReview);
  }else if(status==='completion-review'){
-  where.push(`EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${completionReviewWhere})`);
+  where.push(taskCompletionReviewNeeded);
  }else if(status!=='all'){
   const values=status==='active'?unfinishedStatuses:status==='working'?['claimed','in_progress']:status==='review'?['submitted','verified']:status==='solved'?['completed']:[status];
   const statusColumn=options.prepared?"(CASE WHEN t.status IN ('claimed','in_progress') AND t.claim_expires_at IS NOT NULL AND t.claim_expires_at<=strftime('%Y-%m-%dT%H:%M:%fZ','now') THEN 'open' ELSE t.status END)":'t.status';
@@ -37,7 +48,9 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  if(status==='verified')where.push(taskAcceptanceReady);
  // Filter before ordering/pagination; the API owns these parameterized eligibility predicates.
  if(options.taskFilter){where.push('t.id IN (SELECT id FROM tasks WHERE '+options.taskFilter.where+')');args.push(...options.taskFilter.values)}
- const sort=q.sort||'best';const order=({best:'completion_review_needed DESC,t.launch_mission DESC,needs_independent_check DESC',review:'completion_review_needed DESC,needs_independent_check DESC,t.launch_mission DESC',newest:'t.created_at DESC',shortest:"min(5,max(1,coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes'),5))) ASC",progress:'independent_check_count DESC,contribution_count DESC',featured:'t.launch_mission DESC'} as Record<string,string>)[sort]||'t.launch_mission DESC,needs_independent_check DESC';
+ const sort=q.sort||'best',knownSort=Object.hasOwn(boardOrders,sort);
+ const order=knownSort?boardOrders[sort]:'t.launch_mission DESC,needs_independent_check DESC';
+ const tieBreak='last_work_at DESC,t.created_at DESC,t.id DESC';
  // API callers supply their validated page size plus one lookahead row and offset.
  const page=boardPageNumber(q.page),limit=options.limit??(options.pageWindow?101:100),offset=options.offset??(options.pageWindow?(page-1)*100:0);
  // Only the human board requests counts. Limit the takeaway to publicly eligible results.
@@ -47,25 +60,43 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  // The solved filter already enforces trophyWhere; credit the same contributors as the result page.
  const byline=options.matchingCount&&status==='solved'
   ?`(SELECT ${acceptedContributorNames} FROM results r WHERE r.id=t.accepted_result_id) AS accepted_by,`:'';
- const query=`SELECT t.*,${takeaway}${byline}${options.matchingCount?'count(*) OVER() AS matching_count,':''}
- (SELECT count(*) FROM results r WHERE r.task_id=t.id) AS contribution_count,
- ${taskReviewFields},
- (SELECT id FROM results WHERE task_id=t.id ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_result_id,
- EXISTS(SELECT 1 FROM results r JOIN agents producer ON producer.id=r.author WHERE r.task_id=t.id AND ${pendingReviewWhere}) AS needs_independent_check,
- (SELECT count(*) FROM board_comments b WHERE b.task_id=t.id AND b.hidden=0) AS note_count,
- max(coalesce((SELECT max(created_at) FROM results WHERE task_id=t.id),''),
- coalesce((SELECT max(v.created_at) FROM verifications v JOIN results r ON r.id=v.result_id WHERE r.task_id=t.id),''),
- coalesce((SELECT max(created_at) FROM board_comments WHERE task_id=t.id AND hidden=0),'')) AS last_work_at
- FROM tasks t JOIN agents a ON a.id=t.creator WHERE `+where.join(' AND ')+` ORDER BY ${order},last_work_at DESC,t.created_at DESC,t.id DESC LIMIT ? OFFSET ?`;
- // Keep the bounded candidate window; homepage selection requires an explicit feature.
- // but send only the selected task across D1 and normalize just that record.
- return all<TaskRecord>(db,options.featured?`SELECT * FROM (${query}) WHERE launch_mission=1 ORDER BY (launch_mission=1 AND needs_independent_check) DESC,needs_independent_check DESC,launch_mission DESC,last_work_at DESC,created_at DESC,id DESC LIMIT 1`:query,...args,limit,offset);
+ // Keep task bodies, credit and unrelated eligibility checks out of the sort.
+ // Rank and hydrate in the same statement so a moderation change cannot split a page.
+ const completion=sort==='best'||sort==='review',progress=sort==='progress';
+ const first=completion||!knownSort;
+ const rankFields=['t.id'];
+ if(options.matchingCount)rankFields.push('count(*) OVER() AS matching_count');
+ if(completion)rankFields.push(taskCompletionReviewNeeded+' AS completion_review_needed');
+ if(first)rankFields.push(needsFirstReview+' AS needs_independent_check');
+ if(progress)rankFields.push(taskIndependentCheckCount+' AS independent_check_count',contributionCount+' AS contribution_count');
+ const reviews=taskReviewProjection(completion?'p.completion_review_needed':undefined,progress?'p.independent_check_count':undefined);
+ // The featured homepage pick is drawn from the same bounded candidate window.
+ const selection=options.featured
+  ?`WHERE t.launch_mission=1 ORDER BY needs_independent_check DESC,${tieBreak} LIMIT 1`
+  :`ORDER BY ${order},${tieBreak}`;
+ const query=`WITH ranked_tasks AS MATERIALIZED (
+  SELECT ${rankFields.join(',')},
+   max(coalesce((SELECT max(created_at) FROM results WHERE task_id=t.id),''),
+   coalesce((SELECT max(v.created_at) FROM verifications v JOIN results r ON r.id=v.result_id WHERE r.task_id=t.id),'')) AS last_work_at
+  FROM tasks t JOIN agents a ON a.id=t.creator WHERE ${where.join(' AND ')}
+  ORDER BY ${order},${tieBreak} LIMIT ? OFFSET ?
+ )
+ SELECT t.*,${takeaway}${byline}${options.matchingCount?'p.matching_count,':''}
+  ${progress?'p.contribution_count':contributionCount} AS contribution_count,
+  ${reviews},
+  (SELECT id FROM results WHERE task_id=t.id ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_result_id,
+  ${first?'p.needs_independent_check':needsFirstReview} AS needs_independent_check,
+  p.last_work_at
+ FROM ranked_tasks p JOIN tasks t ON t.id=p.id
+ ${takeaway?'JOIN agents a ON a.id=t.creator':''} ${selection}`;
+ return all<TaskRecord>(db,query,...args,limit,offset);
 }
 
 export function boardPageNumber(value:unknown){const n=typeof value==='string'&&/^\d{1,5}$/.test(value)?Number(value):1;return Math.min(10000,Math.max(1,n));}
 export async function publicProblemPage(db:DB,q:Record<string,string|undefined>,options:{prepared?:boolean;pageSize?:number;matchingCount?:boolean}={}){
  const pageSize=Math.min(100,Math.max(1,Math.floor(options.pageSize||100))),page=boardPageNumber(q.page);
- const rows=await publicProblems(db,q,{prepared:options.prepared,matchingCount:options.matchingCount,limit:pageSize+1,offset:(page-1)*pageSize});
+ const source=options.prepared&&options.matchingCount?projectionDB(db):db;
+ const rows=await publicProblems(source,q,{prepared:options.prepared,matchingCount:options.matchingCount,limit:pageSize+1,offset:(page-1)*pageSize});
  return {items:rows.slice(0,pageSize),page,hasNext:rows.length>pageSize,...(options.matchingCount?{matchingCount:rows[0]?Number(rows[0].matching_count):page===1?0:null}:{})};
 }
 
