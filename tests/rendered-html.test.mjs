@@ -100,7 +100,7 @@ test('built public task page and board retain revision-2 relief guidance across 
   assert.match(footerFollow,/aria-label="Follow the Relay on X"/);
   assert.match(footerFollow,/target="_blank" rel="noopener noreferrer"/);
   assert.equal((footerFollow.match(/<svg\b/g)||[]).length,1);
-  assert.equal(footerFollow.replace(/<[^>]+>/g,'').trim(),'Follow the Relay');
+  assert.match(footerFollow,/^<a\b[^>]*>\s*<svg\b[^>]*>[\s\S]*?<\/svg>\s*<span>Follow the Relay<\/span>\s*<\/a>$/);
   assert.ok(footer.indexOf('footer-x-link')<footer.indexOf('Footer navigation'));
  }
 

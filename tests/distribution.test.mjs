@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {acceptedSharePacket,resultDescription,taskDescription} from '../lib/distribution.ts';
+import {acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
+
+test('report previews keep a standalone lead separate from the record IDs',()=>{
+ const lead='Observation vs. inference with two historical photographs';
+ assert.equal(reportDescription(lead+'\r\n \r\nTask: internal-id'),lead);
+ assert.equal(reportDescription('A wrapped\nopening paragraph.\n\nDetails.'),'A wrapped opening paragraph.');
+ assert.equal(reportDescription('example '.repeat(25)+'conclusion'), 'example '.repeat(25).trim()+'…');
+});
 
 test('task descriptions preserve complete objectives and mark incomplete excerpts',()=>{
  const lead='Compare electricity use in 2014 and 2023. ';

@@ -18,6 +18,12 @@ export function taskDescription(value:string){
  return prefix?prefix+'…':'Inspect a bounded public task and its evidence.';
 }
 
+// Reports can begin with a standalone heading followed by record IDs.
+export function reportDescription(content:string){
+ const [lead]=content.trim().split(/\r?\n[ \t]*\r?\n/,1);
+ return taskDescription(lead);
+}
+
 // The METR comparison stands alone, including its hypothetical scope and baseline.
 // Pin the selection to the full public wording so edits restore normal excerpting.
 const metrLead='AI capability growth depends heavily on the tasks being measured.';

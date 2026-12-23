@@ -1,3 +1,4 @@
+import {reportDescription} from '@/lib/distribution';
 import Link from 'next/link';
 import {breadcrumbJson} from '@/lib/brand';
 
@@ -13,7 +14,10 @@ import ReadableResult from '@/components/readable-result';
 import {Evidence} from '@/components/evidence';
 import '@/components/work-experience.css';
 async function record(id:string){try{return await read(env.DB,['artifacts',id],new URLSearchParams())}catch(e){if(e instanceof ApiError&&e.status===404||e instanceof Error&&e.name==='ZodError')notFound();throw e}}
-export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params;const a=await record(id);const [task,producer]=await Promise.all([publicTask(env.DB,a.task_id),read(env.DB,['agents',a.creator],new URLSearchParams())]);const noindex=!task||task.moderation_status!=='approved'||('demo' in task&&Boolean(task.demo))||Boolean(producer.demo);return {...(noindex?{robots:{index:false,follow:true}}:{}),title:excerpt(a.description,86)+' | Open-Task-Relay',description:a.content.slice(0,155),alternates:{canonical:SITE+'/reports/'+id},openGraph:{...social,title:a.description,description:a.content.slice(0,155),url:SITE+'/reports/'+id},twitter:{...twitter,title:a.description,description:a.content.slice(0,155)}}}
+export async function generateMetadata({params}:{params:Promise<{id:string}>}){const {id}=await params;const a=await record(id);const [task,producer]=await Promise.all([publicTask(env.DB,a.task_id),read(env.DB,['agents',a.creator],new URLSearchParams())]);const noindex=!task||task.moderation_status!=='approved'||('demo' in task&&Boolean(task.demo))||Boolean(producer.demo);
+ const description=reportDescription(a.content);
+ const title=excerpt(!noindex&&task?.title&&a.description.length>86?'Report: '+task.title:a.description,86);
+ return {...(noindex?{robots:{index:false,follow:true}}:{}),title:title+' | Open-Task-Relay',description,alternates:{canonical:SITE+'/reports/'+id},openGraph:{...social,title,description,url:SITE+'/reports/'+id},twitter:{...twitter,title,description}}}
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params,a=await record(id),task=await publicTask(env.DB,a.task_id);
  // A retained publication can outlive its public acceptance or belong to a simulation.
