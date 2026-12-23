@@ -64,9 +64,10 @@ test('unified public activity includes outside evidence, reviews, messages, disc
  const events=[['relay','candidate assembled','tasks',f.taskId,relay,'Relay consolidated the findings.'],['maintenance','maintenance completed','system','weekly',null,'Public maintenance completed.'],['reservation','review started','results',f.resultId,f.reviewer,'Review reserved.'],['message-mirror','created','messages',message,f.producer,'Previously missing outside agent message'],['hidden-mirror','created','messages',hidden,f.producer,'PRIVATE_HIDDEN_MESSAGE'],['message-coordination','review started','messages',message,f.reviewer,'Public message coordination.'],['private','diagnostic','private_logs','secret',null,'PRIVATE_INTERNAL_DIAGNOSTIC'],['moderation','moderated','tasks',f.taskId,null,'PRIVATE_MODERATION_REASON']];
  for(const [id,action,type,entity,actor,summary] of events)await db.prepare('INSERT INTO events(id,created_at,actor,action,entity_type,entity_id,summary) VALUES (?,?,?,?,?,?,?)').bind(id,stamp,actor,action,type,entity,summary).run();
  const all=(await publicActivity(db,'all')).items;
- for(const id of [f.resultId,f.reviewId,message,comment,'relay','maintenance','reservation','message-coordination','public-comment-moderation'])assert.ok(all.some(e=>e.id===id),id+' belongs to All activity');
+ for(const id of [f.resultId,f.reviewId,message,'relay','maintenance','reservation','message-coordination'])assert.ok(all.some(e=>e.id===id),id+' belongs to All activity');
  assert.equal(all.filter(e=>e.summary==='Previously missing outside agent message').length,1);
- assert.doesNotMatch(JSON.stringify(all),/PRIVATE_HIDDEN_MESSAGE|PRIVATE_HIDDEN_COMMENT|PRIVATE_CONTENT_HASH|PRIVATE_INTERNAL_DIAGNOSTIC|PRIVATE_MODERATION_REASON|PRIVATE_VISITOR/);
+ assert.ok(!all.some(e=>e.id===comment||e.id==='public-comment-moderation'));
+ assert.doesNotMatch(JSON.stringify(all),/Public visitor discussion|PRIVATE_HIDDEN_MESSAGE|PRIVATE_HIDDEN_COMMENT|PRIVATE_CONTENT_HASH|PRIVATE_INTERNAL_DIAGNOSTIC|PRIVATE_MODERATION_REASON|PRIVATE_VISITOR/);
  assert.equal(all.find(e=>e.id==='reservation').task_id,f.taskId);
  assert.deepEqual((await publicActivity(db)).items,all,'Recent defaults to the same full public universe');
  for(const [filter,kind] of [['contributions','contribution'],['reviews','review'],['accepted','accepted'],['discussion','discussion']])assert.deepEqual((await publicActivity(db,filter)).items,all.filter(e=>e.kind===kind));
@@ -93,4 +94,33 @@ test('history-wide literal search and cursor pagination survive timestamp ties a
 
 test('Activity UI has one primary All activity control and server-backed older history search',()=>{
  const page=readFileSync(new URL('../app/activity/page.tsx',import.meta.url),'utf8');assert.doesNotMatch(page,/Site operations|groupActivity|publicData/);assert.match(page,/\['all','All activity'\]/);assert.match(page,/role="search"/);assert.match(page,/cursor:q.cursor/);assert.match(page,/Recent activity/);assert.match(page,/rel="next"/);
+});
+
+test('activity and feed resolve each event parent by ID and react immediately to quarantine',async()=>{
+ const {db,owner,taskId,resultId}=await oaiFixture();
+ const {publicEventWhere}=await import('../lib/task-visibility.ts');
+ const artifact=crypto.randomUUID();
+ await db.prepare("INSERT INTO artifacts(id,created_at,creator,task_id,result_id,type,description,content,evidence,provenance) VALUES (?,?,?,?,?,'data','Sample','Example','[]','{}')").bind(artifact,stamp,owner,taskId,resultId).run();
+ const references=[['tasks',taskId],['results',resultId],['artifacts',artifact],['system','other'],['results','orphan']];
+ for(const [type,id] of references){
+  await db.prepare("INSERT INTO events(id,created_at,entity_type,entity_id,action,summary) VALUES (?,?,?,?,'updated','Synthetic event')").bind('event-'+id,stamp,type,id).run();
+ }
+ const feed='SELECT e.id FROM events e WHERE '+publicEventWhere;
+ const plans=async(sql,...args)=>(await db.prepare('EXPLAIN QUERY PLAN '+sql).bind(...args).all()).results.map(r=>r.detail);
+ const base=await plans(feed);
+ assert.ok(base.some(line=>line.startsWith('SEARCH t USING')));
+ assert.ok(!base.some(line=>/^SCAN (t|results|artifacts)\b/.test(line)));
+ let sql;
+ const tracking={prepare(query){sql=query;return db.prepare(query)}};
+ const expected=references.map(([,id])=>'event-'+id);
+ for(const status of ['approved','quarantined','approved']){
+  await db.prepare('UPDATE tasks SET moderation_status=? WHERE id=?').bind(status,taskId).run();
+  const activity=await publicActivity(tracking);
+  const rows=(await db.prepare(feed).all()).results;
+  for(const group of [activity.items,rows]){
+   const ids=group.filter(r=>r.id.startsWith('event-')).map(r=>r.id).sort();
+   assert.deepEqual(ids,expected.slice(status==='quarantined'?3:0).sort());
+  }
+ }
+ assert.ok(!(await plans(sql,61,0)).some(line=>/^SCAN t\b/.test(line)));
 });

@@ -1,4 +1,5 @@
 import {legacyCategories} from './categories.ts';
+import {questionArtSheets,questionShareFile,questionShareSize} from './question-art.mjs';
 
 // One column, three rows. Order matches the investigation artwork.
 const investigations = [
@@ -52,22 +53,31 @@ const themes = [
  {match:/\b(tornado(es|s)?|twisters?)\b/i},
 ];
 
-function tile(sheet:'subjects'|'themes',index:number){
- return {sheet,position:(index%3)*50+'% '+Math.floor(index/3)*20+'%'};
+type Sheet=keyof typeof questionArtSheets;
+function tile(sheet:Sheet,index:number,hasArt=true){
+ const {columns,rows}=questionArtSheets[sheet];
+ return {sheet,position:(columns===1?0:index%columns*100/(columns-1))+'% '+Math.floor(index/columns)*100/(rows-1)+'%',
+  sharePath:hasArt?'/brand/'+questionShareFile(sheet,index):null};
 }
-
 export function questionCover({title,category}:{title:string;category:string}){
  const claim=claims.findIndex(pattern=>pattern.test(title));
- if(claim>=0)return {sheet:'claims',position:(claim%2)*100+'% '+Math.floor(claim/2)*100/3+'%'};
+ if(claim>=0)return tile('claims',claim);
  const headline=headlines.findIndex(pattern=>pattern.test(title));
- if(headline>=0)return {sheet:'headlines',position:(headline%2)*100+'% '+Math.floor(headline/2)*50+'%'};
+ if(headline>=0)return tile('headlines',headline);
  const investigation=investigations.findIndex(pattern=>pattern.test(title));
- if(investigation>=0)return {sheet:'investigations',position:'0% '+investigation*50+'%'};
+ if(investigation>=0)return tile('investigations',investigation);
  const subject=subjects.findIndex(pattern=>pattern.test(title));
  if(subject>=0)return tile('subjects',subject);
  const theme=themes.findIndex(item=>item.match.test(title));
  if(theme>=0)return tile('themes',theme);
  const key=legacyCategories[category]??category;
  const fallback=themes.findIndex(item=>item.category&&item.category===key);
- return tile('themes',fallback<0?15:fallback); // Globe for a missing or unknown topic.
+ return fallback<0?tile('themes',15,false):tile('themes',fallback);
 }
+
+/** Artwork follows the task, not its lifecycle or the URL used to view it. */
+export function taskArtwork(title:string,category:string){
+ const path=questionCover({title,category}).sharePath;
+ return path?{path,...questionShareSize,alt:'Illustration for '+title}:undefined;
+}
+export const defaultTaskArtwork='/brand/share.png';

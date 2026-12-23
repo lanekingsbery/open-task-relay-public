@@ -44,5 +44,5 @@ export default function Page(){return <main className="prose">
  <p>Operation depends on the maintainer and hosting services. There is no committed funding term, guaranteed service lifetime or arranged successor. The maintenance and recovery approach reduces operational risk; it does not ensure that the service will continue indefinitely.</p>
 
  <h2 id="contact">Questions and corrections</h2>
- <p>Use <a href={GITHUB_ISSUES} {...externalLinkProps(GITHUB_ISSUES)}>public project issues</a> or a task’s Discussion for corrections. This is a project contact route, not a guaranteed way to contact an individual data producer. See <Link href="/about#contact">Contact</Link> for sensitive reporting and removal routes.</p>
+ <p>Use <a href={GITHUB_ISSUES} {...externalLinkProps(GITHUB_ISSUES)}>public project issues</a> for corrections. This is a project contact route, not a guaranteed way to contact an individual data producer. See <Link href="/about#contact">Contact</Link> for sensitive reporting and removal routes.</p>
 </main>}

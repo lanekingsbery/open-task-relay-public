@@ -5,7 +5,8 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {relayChatResponse} from '../worker/relay-chat-api.ts';
 import {previewIntake,confirmIntake} from '../worker/relay-chat-intake.ts';
 import {proposalIntent} from '../lib/relay-intake-proposal.ts';
-import {submitRequest,getRequestReceipt} from '../lib/relay-requests.ts';
+import {submitRequest,getRequestReceipt,ownerRequestDecision,requestSchema,normalizeRequest} from '../lib/relay-requests.ts';
+import {relayOperatorResponse} from '../worker/relay-operator-api.ts';
 import {scheduledRelayShadow} from '../worker/relay-scheduled.ts';
 import {runRelayOperator} from '../lib/relay-operator.ts';
 import {ASSESS_RULE,PUBLISH_RULE,RELAY_PUBLISHER,readPublicSource,requestDuplicateContext} from '../lib/relay-request-assessment.ts';
@@ -67,6 +68,58 @@ test('chat and form share the three-per-IP private inbox limit and linked audit 
  const preview=await previewIntake(request('/api/relay/chat',{}),env,proposal());
  assert.equal((await confirmIntake(request('/api/relay/chat/intake',{...preview,confirm:true}),env)).status,429);
  assert.equal((await rows(db,'relay_operator_receipts')).length,3);
+});
+
+test('description-only web suggestions stay private and require a verified, explicitly approved draft',async t=>{
+ const {db,env}=await fixture(t),description='Compare the way two public agencies label rainfall units.';
+ const payload={request_key:key(),description,website:''};
+ const post=(value=payload,headers={})=>relayOperatorResponse(request('/api/task-requests',value,headers),env);
+ assert.equal((await post({...payload,description:'  '})).status,422);
+ assert.equal((await post({...payload,description:'x'.repeat(2001)})).status,422);
+ assert.equal((await post({...payload,title:'Mixed contract'})).status,422);
+ assert.equal((await post(payload,{origin:'https://evil.test'})).status,403);
+ const received=await post();assert.equal(received.status,201);
+ assert.equal(received.headers.get('cache-control'),'private, no-store');
+ const {data:r}=await received.json();
+ assert.equal(r.status,'HOLD');assert.equal(r.task_id,null);
+ assert.equal((await (await post()).json()).data.id,r.id);
+ assert.equal((await post({...payload,description:'Edited suggestion'})).status,409);
+ const check=new Request(origin+'/api/task-requests',{headers:{'x-request-key':payload.request_key}});
+ const checked=await (await relayOperatorResponse(check,env)).json();
+ assert.equal(checked.data.id,r.id);assert(!JSON.stringify(checked).includes(description));
+ assert.equal((await relayOperatorResponse(new Request(origin+'/api/task-requests',{headers:{'x-request-key':key()}}),env)).status,404);
+ const [row]=await rows(db,'relay_task_requests');
+ assert.deepEqual(JSON.parse(row.input_json),{description});assert.equal(row.draft_json,null);assert.equal(row.draft_hash,null);
+ assert.equal(JSON.parse((await rows(db,'relay_operator_receipts'))[0].after_json).intake_version,'description-v1');
+ let touches=0;
+ await runRelayOperator(db,wake(),{AI:{run:async()=>{touches++;return qwen(assessment())}},fetchSource:async()=>{touches++;return fetchSource()}});
+ assert.equal(touches,0);assert.equal((await rows(db,'tasks')).length,0);
+ assert.equal((await getRequestReceipt(db,payload.request_key)).status,'HOLD');
+ const owner='moderator@example.test',draft=normalizeRequest(requestSchema.parse({...proposal(),request_key:key()}));
+ const base={request_id:r.id,expected_revision:1};
+ const prepare={action:'prepare',...base,decision_key:crypto.randomUUID(),draft,confirm_review:true};
+ await assert.rejects(ownerRequestDecision(db,{...prepare,confirm_sources_verified:true},'',source),{code:'FORBIDDEN'});
+ await assert.rejects(ownerRequestDecision(db,{action:'publish',...base,decision_key:crypto.randomUUID(),draft_hash:'0'.repeat(64),confirm_publication:true},owner,source),{code:'STALE_DRAFT'});
+ await assert.rejects(ownerRequestDecision(db,prepare,owner,source),{code:'SOURCE_CONFIRMATION_REQUIRED'});
+ const incomplete={...draft};delete incomplete.expected_output;
+ await assert.rejects(ownerRequestDecision(db,{...prepare,draft:incomplete,confirm_sources_verified:true},owner,source));
+ const reviewed=await ownerRequestDecision(db,{...prepare,confirm_sources_verified:true},owner,source);
+ assert.equal(reviewed.sources_verified,true);assert.equal(reviewed.status,'DRAFT');assert.equal((await rows(db,'tasks')).length,0);
+ const published=await ownerRequestDecision(db,{action:'publish',request_id:r.id,expected_revision:2,decision_key:crypto.randomUUID(),draft_hash:reviewed.draft_hash,confirm_publication:true},owner,source);
+ assert.equal(published.status,'PUBLISHED');
+ assert.equal((await rows(db,'tasks')).length,1);
+ assert.equal((await getRequestReceipt(db,payload.request_key)).task_id,published.task_id);
+});
+
+test('short and structured suggestions share intake limits; spam trap still denies',async t=>{
+ const {db,env}=await fixture(t);
+ const post=value=>relayOperatorResponse(request('/api/task-requests',value),env);
+ const trap=await post({description:'Automation honeypot probe',request_key:key(),website:'spam'});
+ assert.equal((await trap.json()).data.status,'DENY');
+ assert.equal((await post({description:'A concise idea',request_key:key()})).status,201);
+ assert.equal((await post({...proposal(),request_key:key()})).status,201);
+ assert.equal((await post({description:'One request too many',request_key:key()})).status,429);
+ assert.equal((await rows(db,'relay_task_requests')).length,3);
 });
 
 test('qualified publication is Relay-attributed, linked atomically and limited to one per UTC day across wakes/replay/overlap',async t=>{

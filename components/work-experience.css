@@ -158,6 +158,19 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
  .research-thread:has(.task-crumb){padding-top:10px}
  .research-thread .task-crumb+ h1{margin-top:6px}
  .research-thread .current-state{padding:16px}
- .research-thread .current-state h2{font-size:21px;margin:0 0 10px}
+ .research-thread .current-state h2:where(:not(.relay-label)){font-size:21px;margin:0 0 10px}
  .research-thread .problem-columns{row-gap:4px}
 }
+
+/* The secondary share control can wrap without squeezing a long task title. */
+.task-top-actions{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;margin-bottom:12px}
+.task-top-actions>.tech-button,.task-top-actions .task-share button{min-height:44px}
+.task-top-actions .task-share{justify-content:flex-end;text-align:right}
+.task-cover{display:block;width:100%;height:clamp(112px,24vw,200px);object-fit:cover;border-radius:12px;margin:12px 0 20px}
+.task-share{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%}
+.task-share-status{color:var(--muted-foreground);font-size:.8125rem}
+.task-share-status:empty{position:absolute}
+.task-share-url{flex-basis:100%;width:min(100%,34rem);min-width:0}
+
+.accepted-cover-thumbnail{display:block;width:100%;max-width:172px;height:auto;aspect-ratio:1200/630;object-fit:cover;border-radius:8px}
+@media(max-width:620px){.task-board .board-secondary:has(.accepted-cover-thumbnail){flex-wrap:wrap}.accepted-cover-thumbnail{max-width:104px}}

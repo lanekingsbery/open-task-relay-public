@@ -89,18 +89,24 @@ export const resultReviewFields=`${finishingWorkFields},(${premiseCurrentWhere})
  (${completionReviewWhere}) AS completion_review_needed, (${ownerCheckAvailableWhere}) AS owner_check_available, (${ownerCheckReadyWhere}) AS owner_check_ready,
  (${ownerVerificationFailedWhere}) AS owner_verification_failed, ${ownerReviewState} AS owner_review_state`;
 const currentFinishingWorkFrom=`FROM results r JOIN relay_finishing f ON f.task_id=r.task_id WHERE r.id=(SELECT latest.id FROM results latest WHERE latest.task_id=t.id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1) AND ${finishingRequiredWorkWhere}`;
-export const taskReviewFields=`
+export const taskCompletionReviewNeeded=`EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${completionReviewWhere})`;
+export const taskIndependentCheckCount=`(SELECT count(*) FROM verifications v JOIN results r ON r.id=v.result_id JOIN agents reviewer ON reviewer.id=v.author
+ WHERE r.task_id=t.id AND ${independentReviewWhere})`;
+// A ranked listing can reuse the checks already evaluated for its sort keys.
+export function taskReviewProjection(completion=taskCompletionReviewNeeded,checks=taskIndependentCheckCount){
+ return `
  EXISTS(SELECT 1 ${currentFinishingWorkFrom}) AS finishing_work_needed,
  (SELECT ${finishingNextAction} ${currentFinishingWorkFrom}) AS finishing_next_action,
  (SELECT json_extract(f.decision_json,'$.missing') ${currentFinishingWorkFrom}) AS finishing_missing,
 ${taskAcceptanceReady} AS acceptance_ready,
- EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${completionReviewWhere}) AS completion_review_needed,
+ ${completion} AS completion_review_needed,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${ownerCheckAvailableWhere}) AS owner_check_available,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${ownerCheckReadyWhere}) AS owner_check_ready,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${reviewQualifiedWhere}) AS review_qualified,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND t.accepted_result_id IS NULL AND (${ownerVerificationFailedWhere}) AND NOT EXISTS(SELECT 1 FROM results later WHERE later.task_id=t.id AND later.result_kind='contribution' AND (later.created_at>r.created_at OR (later.created_at=r.created_at AND later.id>r.id)))) AS owner_verification_failed,
- (SELECT count(*) FROM verifications v JOIN results r ON r.id=v.result_id JOIN agents reviewer ON reviewer.id=v.author
- WHERE r.task_id=t.id AND ${independentReviewWhere}) AS independent_check_count`;
+ ${checks} AS independent_check_count`;
+}
+export const taskReviewFields=taskReviewProjection();
 type ReadinessFields={finishing_work_needed?:unknown;acceptance_ready?:unknown;review_qualified?:unknown;completion_review_needed?:unknown;owner_verification_failed?:unknown;owner_check_ready?:unknown;owner_check_available?:unknown;owner_attention_required?:boolean;readiness_notice?:string};
 export function normalizeReadiness<T extends ReadinessFields>(row:T){
  if(!('acceptance_ready' in row))return row;

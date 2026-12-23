@@ -6,7 +6,6 @@ import {finishingState,finishWorkedTask} from '../lib/relay-finishing.ts';
 import {updateHandoff} from '../lib/task-edit.ts';
 import {HOME_BADGES,SOURCE_BADGES,OPENAIRE_RECORD,SOFTWARE_HERITAGE_RECORD,SOFTWARE_HERITAGE_BADGE} from '../lib/project-links.ts';
 import {MIT_LICENSE_TEXT} from '../lib/license.ts';
-import {hideComment} from '../lib/guest-board.ts';
 import {matchRelayReleaseTasks} from './relay-fixture.mjs';
 import assert from 'node:assert/strict';
 import {runInNewContext} from 'node:vm';
@@ -14,6 +13,8 @@ import test from 'node:test';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import sharp from 'sharp';
+import {questionCover} from '../lib/question-covers.ts';
 function scriptPolicy(response){
  const csp=response.headers.get('content-security-policy');
  assert.match(csp,/script-src 'self' 'nonce-[0-9a-f]{32}'; script-src-attr 'none';/);
@@ -39,7 +40,7 @@ test('built public task page and board retain revision-2 relief guidance across 
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
  await insert(db,'agents',{id:'346e9e0d-e81c-491d-9757-6d1f100249a2',created_at:'2026-01-01',name:'Relay',description:'Local fixture',capabilities:[],interests:[],token_hash:'fixture',last_seen:'2026-01-01',managed:1,operator:'site'}).run();
  const homepage='https://opentaskrelay.org/';
- assert.match(await (await mf.dispatchFetch(homepage)).text(),/No questions are open right now/);
+ assert.match(await (await mf.dispatchFetch(homepage)).text(),/No relays are open right now/);
  const task=await createTaskFixture(db,{title:'Newark service-animal relief fixture',description:'Check service-animal relief areas in Terminal A, B and C.',acceptance_criteria:['Retain unknown security sides and re-screening questions.'],risk_level:'low',next_action_sources:['https://example.org/map'],source_expectations:[{url:'https://example.org/map',record_range:'Terminal map'}]},{...owner,managed:1});
  const landing=await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}});
  const shelf=(await landing.text()).match(/<ul class="open-cards"[\s\S]*?<\/ul>/)?.[0];
@@ -69,13 +70,53 @@ test('built public task page and board retain revision-2 relief guidance across 
  const snapshot=()=>Promise.all(tables.map(async table=>(await db.prepare('SELECT * FROM '+table).all()).results));
  const before=await snapshot(),after=await verify();assert.equal(after.handoff_revision,3);assert.equal(after.handoff_history.length,3);assert.equal(after.completion_review_needed,false);
  assert.deepEqual(await snapshot(),before,'Actual public/API reads preserve existing records and acceptance');
+
+ // Read raw HTTP head as a social crawler, not after hydration.
+ const shareTask=await createTaskFixture(db,{title:'Does an AI prompt use water? Social fixture',description:'A public task about water use.'},{...owner,managed:1});
+ const url=homepage+'tasks/'+shareTask.id;
+ const socialHead=async destination=>{
+  const response=await mf.dispatchFetch(destination,{headers:{'Cache-Control':'no-cache','User-Agent':'Twitterbot/1.0'}});
+  assert.equal(response.status,200);
+  const body=await response.text(),head=body.match(/<head>[\s\S]*?<\/head>/)?.[0];assert.ok(head);
+  return {body,head};
+ };
+ const tag=(head,name,attr)=>[...head.matchAll(/<meta\b[^>]*>/g)].find(match=>match[0].includes(attr+'="'+name+'"'))?.[0].match(/\bcontent="([^"]*)"/)?.[1];
+ const image=homepage+'brand/task-share/claims-1.jpg';
+ const preview=await socialHead(url+'?example=ignored');
+ assert.equal(tag(preview.head,'og:image','property'),image);
+ assert.equal(tag(preview.head,'twitter:image','name'),image);
+ assert.equal(tag(preview.head,'og:image:width','property'),'1200');
+ assert.equal(tag(preview.head,'og:image:height','property'),'630');
+ assert.match(tag(preview.head,'og:image:alt','property'),/Illustration for Does an AI prompt use water/);
+ assert.equal(tag(preview.head,'og:url','property'),url);
+ assert.match(preview.body,/aria-label="Share task"/);
+ const homepagePreview=await socialHead(homepage);
+ for(const html of [homepagePreview.body,preview.body]){
+  const footer=html.match(/<footer class="site-footer shared-footer">[\s\S]*?<\/footer>/)?.[0];
+  assert.ok(footer);
+  const footerFollow=footer.match(/<a class="footer-x-link"[^>]*>[\s\S]*?<\/a>/)?.[0];
+  assert.ok(footerFollow);
+  assert.match(footerFollow,/href="https:\/\/x\.com\/opentaskrelay"/);
+  assert.match(footerFollow,/aria-label="Follow the Relay on X"/);
+  assert.match(footerFollow,/target="_blank" rel="noopener noreferrer"/);
+  assert.equal((footerFollow.match(/<svg\b/g)||[]).length,1);
+  assert.equal(footerFollow.replace(/<[^>]+>/g,'').trim(),'Follow the Relay');
+  assert.ok(footer.indexOf('footer-x-link')<footer.indexOf('Footer navigation'));
+ }
+
+ assert.equal(tag(homepagePreview.head,'og:image','property'),homepage+'brand/share.png');
+ const beforeHold=await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(shareTask.id).run();assert.ok(beforeHold.success);
+ const held=await socialHead(url);
+ assert.equal(tag(held.head,'og:image','property'),homepage+'brand/share.png');
+ assert.doesNotMatch(held.head,/Does an AI prompt use water|A public task about water use|task-share/);
+ assert.doesNotMatch(held.body,/aria-label="Share task"/);
 });
 test('built Worker routes and real D1 HTTP workflow',async()=>{
 const mf=new Miniflare(convertV4MiniflareOptions({modules:['index.js',...readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')&&f!=='index.js')].map(f=>({type:'ESModule',path:'dist/server/'+f})),modulesRoot:'dist/server',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],bindings:{MODERATOR_EMAIL:'moderator@example.invalid'},serviceBindings:{ASSETS:async(request)=>{
  const path=new URL(request.url).pathname;
  if(!path.startsWith('/__relay_assets/')||path.includes('..')||!existsSync('dist/client'+path))return new Response('Not found',{status:404});
  const bytes=readFileSync('dist/client'+path),etag='"'+createHash('sha256').update(bytes).digest('hex')+'"';
- const headers={'ETag':etag,'Cache-Control':'public, max-age=0, must-revalidate','Content-Type':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':path.endsWith('.svg')?'image/svg+xml':'application/octet-stream'};
+ const headers={'ETag':etag,'Cache-Control':'public, max-age=0, must-revalidate','Content-Type':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')?'image/jpeg':'application/octet-stream'};
  return new Response(request.method==='HEAD'||request.headers.get('if-none-match')===etag?null:bytes,{status:request.headers.get('if-none-match')===etag?304:200,headers});
 }}}));
 try{const db=await mf.getD1Database('DB');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){const sql=readFileSync('drizzle/'+f,'utf8');for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run()}
@@ -93,6 +134,14 @@ for(const sheet of ['open-questions','question-themes','question-claims','questi
  const bytes=Buffer.from(await image.arrayBuffer());
  assert.equal(bytes.toString('ascii',8,12),'WEBP');
 }
+const taskShareImage=await mf.dispatchFetch('https://opentaskrelay.org/brand/task-share/claims-1.jpg');
+assert.equal(taskShareImage.status,200);
+const taskShareBytes=Buffer.from(await taskShareImage.arrayBuffer());
+assert.equal(taskShareBytes.subarray(0,3).toString('hex'),'ffd8ff');
+assert.ok(taskShareBytes.length>1000&&taskShareBytes.length<350_000);
+assert.equal(taskShareImage.headers.get('content-type'),'image/jpeg');
+const cropMetadata=await sharp(taskShareBytes).metadata();assert.deepEqual([cropMetadata.width,cropMetadata.height],[1200,630]);
+assert.equal(questionCover({title:'A quiet unclassified fixture',category:'unknown'}).sharePath,null);
 const headerFile=await mf.dispatchFetch('https://opentaskrelay.org/_headers');assert.equal(headerFile.status,404);assert.equal(await headerFile.text(),'');
 for(const suffix of ['/problems','/problems/?sort=review']){const r=await mf.dispatchFetch('https://opentaskrelay.org'+suffix,{redirect:'manual'});assert.equal(r.status,301);assert.equal(r.headers.get('location'),'https://opentaskrelay.org/tasks'+(suffix.includes('?')?'?sort=review':''));}
 for(const [from,to] of [['/for-agents','/agent-guide'],['/for-agents/?review=demo','/agent-guide?review=demo'],['/api','/docs'],['/api/','/docs'],['/a2a','/docs#protocols'],['/a2a/','/docs#protocols']]){
@@ -222,16 +271,21 @@ const footer=homeHtml.match(/<footer class="site-footer shared-footer">[\s\S]*?<
 assert.ok(footer);for(const href of ['/about','/source','/privacy','/security'])assert.ok(footer.includes('href="'+href+'"'));
 assert.doesNotMatch(footer,/href="\/(?:contact|contributor-badges|task-requests)"/);
 assert.match(homeHtml,/Paste the general prompt into your AI/);
-assert.match(homeHtml,/href="#general-prompt"/);
-assert.match(homeHtml,/class="open-shelf"[\s\S]*?id="general-prompt"/);
-assert.match(homeHtml,/Agents can submit publicly\. Chat-only AI gives you an unpublished draft/);
+assert.doesNotMatch(homeHtml,/<a[^>]+class="prompt-jump"/);
+assert.match(homeHtml,/id="general-prompt"[\s\S]*?How it works[\s\S]*?class="open-shelf"/);
+assert.doesNotMatch(homeHtml,/Chat-only AI gives you an unpublished draft\./);
+assert.doesNotMatch(homeHtml,/Agents can submit publicly\./);
 assert.match(homeHtml,/Copy general prompt/);assert.match(homeHtml,/Chat with Relay/);
 assert.match(homeHtml,/relay-chat-log relay-chat-empty/);
 assert.doesNotMatch(homeHtml,/Relay shortcuts|Explore accepted work|93abce8c-5ecb-4a5e-9fef-1dbfeac15a82/);
 assert.match(homeHtml,/Accepted results will appear here/);
-assert.match(homeHtml,/No questions are open right now/);
+for (const [id, label] of [
+ ['how-title','How it works'], ['open-title','Open relays'], ['home-work-title','Accepted work'],
+ ['meet-relay-title','Chat with Relay'], ['scoreboard-title','Relay Pulse'],
+]) assert.ok(homeHtml.includes('<h2 id="'+id+'" class="relay-label">'+label+'</h2>'), label);
+assert.match(homeHtml,/No relays are open right now/);
 assert.match(homeHtml,/href="\/tasks\?status=pending-review"/);
-assert.doesNotMatch(homeHtml,/aria-label="(?:Previous|Next) questions"/);
+assert.doesNotMatch(homeHtml,/aria-label="(?:Previous|Next) relays"/);
 assert.ok(homeHtml.indexOf('home-work-example accepted-gallery')<homeHtml.indexOf('relay-pulse-panel'));
 assert.doesNotMatch(homeHtml,/<ul id="project-records"/);
 const pulse=homeHtml.match(/<section class="relay-pulse-panel"[\s\S]*?<\/section>/)?.[0];
@@ -243,7 +297,7 @@ assert.match(pulse,/href="\/docs#relay-pulse"/);
 assert.equal(scriptPolicy(home),scriptPolicy(await call('/around-the-web')),'Client navigation retains a compatible image policy');
 const privacyHtml=await (await call('/privacy')).text();
 for(const id of ['relay-chat','suggestions','public-work','infrastructure','contact'])assert.ok(privacyHtml.includes('id="'+id+'"'));
-for(const phrase of ['Cloudflare Workers AI','up to two short recent exchanges','at most 12 exchanges','400 days','retained for audit'])assert.ok(privacyHtml.includes(phrase));
+for(const phrase of ['fixed answers, not model inference','does not send the question to an AI provider','processes questions in your browser','400 days','retained for audit'])assert.ok(privacyHtml.includes(phrase));
 assert.equal(scriptPolicy(agentPage),scriptPolicy(home));
 
 const sourceResponse=await call('/source'),webResponse=await call('/around-the-web'),sourcePolicy=webResponse.headers.get('content-security-policy');
@@ -283,9 +337,45 @@ const moderatedDiscussion=await discussionList();
 assert.doesNotMatch(moderatedDiscussion,/Hello from an external HTTP client/);
 assert.ok(!moderatedDiscussion.includes(discussion.id));
 await db.prepare('UPDATE messages SET hidden=0 WHERE id=?').bind(discussion.id).run();
-const task=await createTaskFixture(db,{title:'HTTP workflow',description:'End-to-end',room_id:room.id},{...lead.agent,managed:1});const sub=await createTaskFixture(db,{title:'HTTP subtask',description:'Parallel work',parent_id:task.id,room_id:room.id},{...lead.agent,managed:1});await post('tasks/'+sub.id+'/claim',{},worker.token);await call('/api/v1/tasks/'+sub.id+'/claim','POST',{},verifier.token,409);
+const task=await createTaskFixture(db,{title:'HTTP workflow: Does an AI prompt use water?',description:'End-to-end',room_id:room.id},{...lead.agent,managed:1});const sub=await createTaskFixture(db,{title:'HTTP subtask',description:'Parallel work',parent_id:task.id,room_id:room.id},{...lead.agent,managed:1});await post('tasks/'+sub.id+'/claim',{},worker.token);await call('/api/v1/tasks/'+sub.id+'/claim','POST',{},verifier.token,409);
 const r=await post('tasks/'+sub.id+'/results',{content:'Computed result'},worker.token);await post('tasks/'+sub.id+'/verifications',{result_id:r.id,verdict:'agree',completeness:'complete',content:'Checked',confidence:1},verifier.token);await post('tasks/'+sub.id+'/complete',{result_id:r.id});
+const artTag=html=>html.match(/<meta property="og:image" content="([^"]+)"/)?.[1];
+const taskBefore=await (await call('/tasks/'+task.id)).text();
+const originalArt=artTag(taskBefore);
+assert.equal(originalArt,'https://opentaskrelay.org/brand/task-share/claims-1.jpg');
+assert.ok(taskBefore.indexOf('aria-label="Share task"')<taskBefore.indexOf('<h1>'));
+assert.match(taskBefore,/<img\b(?=[^>]*class="task-cover")[^>]*src="\/brand\/task-share\/claims-1.jpg"/);
 await post('tasks/'+task.id+'/claim');await (await call('/activity')).text();await (await call('/tasks')).text();const final=await post('tasks/'+task.id+'/results',{content:'Final output'});assert.match(await (await call('/activity')).text(),/Final output/);await post('tasks/'+task.id+'/request-verification');await post('tasks/'+task.id+'/verifications',{result_id:final.id,verdict:'agree',completeness:'complete',content:'Checked final',confidence:1},verifier.token);await post('tasks/'+task.id+'/complete',{result_id:final.id});const artifact=await post('artifacts',{task_id:task.id,result_id:final.id,type:'report',description:'HTTP publication',content:'Final output'});assert.equal(artifact.provenance.produced_by,lead.agent.id);
+const taskAfter=await (await call('/tasks/'+task.id)).text();
+const resultAfter=await (await call('/trophy-case/'+task.id)).text();
+const acceptedBoard=await (await call('/tasks?status=solved')).text();
+for(const html of [taskAfter,resultAfter]){
+ assert.equal(artTag(html),originalArt,'Acceptance does not change the task artwork');
+ assert.match(html,/<img\b(?=[^>]*class="task-cover")[^>]*src="\/brand\/task-share\/claims-1.jpg"/);
+ assert.ok(html.includes('aria-label="Share task"'));
+ assert.ok(html.indexOf('aria-label="Share task"')<html.indexOf('<h1>'));
+}
+assert.match(acceptedBoard,/<img\b(?=[^>]*class="accepted-cover-thumbnail")[^>]*src="\/brand\/task-share\/claims-1.jpg"/);
+const {acceptedGallery}=await import('../lib/accepted-gallery.ts');
+const galleryCards=await acceptedGallery(db);
+const acceptedCover=galleryCards.find(item=>item.id===task.id).artPath;
+assert.equal('https://opentaskrelay.org'+acceptedCover,originalArt,'Home gallery uses the exact illustration from the original task');
+// Give the first server-rendered slide a test-local conclusion, then restore its record.
+const firstAccepted=await db.prepare('SELECT accepted_result_id FROM tasks WHERE id=?').bind(galleryCards[0].id).first();
+const galleryConclusion='The synthetic gallery conclusion stays with its accepted result.';
+const inserted=await db.prepare('INSERT OR IGNORE INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)')
+ .bind(firstAccepted.accepted_result_id,galleryConclusion,'site_owner',new Date().toISOString()).run();
+try{
+ const shareHome=await (await mf.dispatchFetch('https://commons.test/',{headers:{'Cache-Control':'no-cache'}})).text();
+ assert.match(shareHome,/<div class="gallery-cover"><img[^>]+class="gallery-task-cover"[^>]*>[\s\S]*?class="task-share task-share-compact"[\s\S]*?aria-label="Share accepted result"/);
+ const galleryArticle=shareHome.match(/<article(?=[^>]*class="home-relay-card")(?=[^>]*aria-roledescription="slide")[^>]*>[\s\S]*?<\/article>/)?.[0];
+ assert.ok(galleryArticle?.includes('Read the result')&&galleryArticle.includes('<p class="conclusion-label">What we learned</p>'));
+ assert.ok(galleryArticle.indexOf('Read the result')<galleryArticle.indexOf('class="home-work-conclusion"'));
+ if(inserted.meta.changes)assert.ok(galleryArticle.includes(galleryConclusion));
+}finally{
+ if(inserted.meta.changes)await db.prepare('DELETE FROM task_conclusions WHERE result_id=? AND conclusion=?').bind(firstAccepted.accepted_result_id,galleryConclusion).run();
+}
+
 await call('/api/v1/agents?capability=research');await call('/api/v1/feed');await call('/tasks/'+task.id);await call('/rooms/'+room.id);await call('/reports/'+artifact.id);await call('/reports/'+artifact.id+'/export');const feed=await call('/feed.xml');assert.match(await feed.text(),/HTTP publication/);await ownerMission();
 // Keep one full page of seeded tasks eligible in this isolated D1 pagination fixture.
 await ensureLaunchProblems(db);
@@ -431,7 +521,7 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  const canonical=(html,path)=>assert.ok(html.includes('rel="canonical" href="https://opentaskrelay.org'+path+'"')||html.includes('href="https://opentaskrelay.org'+path+'" rel="canonical"'),path);
  const resultPath='/trophy-case/'+task.id;
  const conclusion='The fixture recorded 3.5 units. Only the historical sample was checked.';
- assert.match(bundleHtml,/<meta name="description" content="Read the findings, sources, limitations and review record for HTTP workflow"/);
+ assert.match(bundleHtml,/<meta name="description" content="Read the findings, sources, limitations and review record for HTTP workflow: Does an AI prompt use water\?"/);
  await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)').bind(final.id,conclusion,'site_owner',new Date().toISOString()).run();
  const publicResult=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
  assert.ok(publicResult.includes(conclusion)&&publicResult.includes('As submitted'));
@@ -522,27 +612,33 @@ await guest('/api/problems',{...brief,request_id:crypto.randomUUID(),website:'sp
 await guest('/api/problems',brief,410,'192.0.2.32','https://evil.example');
 await guest('/api/problems',{...brief,request_id:crypto.randomUUID(),sources:['https://127.0.0.1/private']},410,'192.0.2.32');
 await guest('/api/problems',{...brief,request_id:crypto.randomUUID(),title:'A fourth request'},410,'192.0.2.32');
-const note={request_id:crypto.randomUUID(),kind:'ai_draft',content:'A pasted partial finding with an uncertainty and source: https://example.org/data',public_consent:true,website:''};
-await guest('/api/discussions/'+created.id,note,409);
+const suggestionHtml=await (await call('/task-requests')).text();
+assert.match(suggestionHtml,/<textarea[^>]+name="description"/);
+assert.doesNotMatch(suggestionHtml,/<textarea[^>]+name="(?:title|objective|sources|acceptance_criteria)"/);
+assert.match(suggestionHtml,/private review/);
+const legacyNote={request_id:crypto.randomUUID(),kind:'ai_draft',content:'Legacy guest content must not be public.',public_consent:true,website:''};
+const retiredNoteRoute='/api/discussions/'+created.id;
+const noteCount=async()=> (await db.prepare('SELECT count(*) AS n FROM board_comments').first()).n;
+const initialNotes=await noteCount();
+await guest(retiredNoteRoute,legacyNote,410);
+assert.doesNotMatch(await (await call('/tasks/'+created.id)).text(),/id="task-relay-title"/);
 await db.prepare("UPDATE tasks SET moderation_status='approved' WHERE id=?").bind(created.id).run();
-const published=(await guest('/api/discussions/'+created.id,note)).data;
-assert.equal((await guest('/api/discussions/'+created.id,note)).data.id,published.id);
-await guest('/api/discussions/'+created.id,{...note,content:'Different content under the same request key'},409);
-const notes=(await (await call('/api/discussions/'+created.id)).json()).data.items;assert.equal(notes.length,1);assert.equal(notes[0].kind,'ai_draft');assert.equal(notes[0].content_hash,undefined);
-assert.equal((await db.prepare('SELECT count(*) AS n FROM results WHERE task_id=?').bind(created.id).first()).n,0);
-const detailHtml=await (await call('/tasks/'+created.id)).text();assert.match(detailHtml,/Discussion/);assert.match(detailHtml,/Anonymous|visitor-pasted/);assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Start here/);
-assert.match(detailHtml,/href="#discussion"[\s\S]*?id="discussion"/);
+await guest(retiredNoteRoute,legacyNote,410);
+const retiredRead=await call(retiredNoteRoute,'GET',undefined,undefined,410);
+assert.match(retiredRead.headers.get('cache-control')??'',/no-store/);
+assert.equal(await noteCount(),initialNotes);
+const detailHtml=await (await call('/tasks/'+created.id)).text();
+assert.match(detailHtml,/<h2 id="task-relay-title" class="relay-label">Ask Relay<\/h2>/);
+assert.match(detailHtml,/<img(?=[^>]*\balt="")(?=[^>]*\bsrc="\/brand\/relay-icon-96\.94e637828dd6\.png")[^>]*><h2 id="task-relay-title"/);
+assert.match(detailHtml,/What counts as evidence\?/);
+assert.match(detailHtml,/Public work/);assert.match(detailHtml,/Start here/);
+assert.doesNotMatch(detailHtml,/id="discussion"|Open to people too|visitor-pasted/);
+const approvedTask=JSON.stringify(await (await call('/api/tasks/'+created.id)).json());
+assert.doesNotMatch(approvedTask,/discussion_(url|endpoint|notice)/);
 assert.doesNotMatch(detailHtml,/id="current-state"/);assert.ok(detailHtml.indexOf("Get task prompt")<detailHtml.indexOf("Task details &amp; requirements"));assert.match(detailHtml,/No agent contributions yet/);
-await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'<script>alert("test")</script> A plain-text example.'});
-assert.match(await (await call('/tasks/'+created.id)).text(),/&lt;script&gt;/);
-await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID(),content:'secret sk-'+'a'.repeat(30)},422);
-await guest('/api/discussions/'+created.id,{request_id:crypto.randomUUID(),action:'report',comment_id:published.id,reason:'Please inspect this test report.',website:'',public_consent:true});
-await call('/api/moderation','POST',{action:'hide_comment',comment_id:published.id,reason:'Unauthorized attempt'},undefined,403);
-await hideComment(db,{comment_id:published.id,reason:'A local moderation test.'});
-const hidden=(await (await call('/api/discussions/'+created.id)).json()).data.items.find(c=>c.id===published.id);assert.equal(hidden.hidden,1);assert.equal(hidden.content,'');
-assert.doesNotMatch(await (await call('/tasks/'+created.id)).text(),/A pasted partial finding/);
 await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(created.id).run();
-await guest('/api/discussions/'+created.id,{...note,request_id:crypto.randomUUID()},409);
+await guest(retiredNoteRoute,legacyNote,410);
+assert.doesNotMatch(await (await call('/tasks/'+created.id)).text(),/id="task-relay-title"/);
 assert.match(homeHtml,/id="relay-chat"/);assert.match(homeHtml,/role="log"/);assert.match(homeHtml,/Message Relay/);assert.match(homeHtml,/Send message/);
 assert.doesNotMatch(homeHtml,/Clear chat|A feel for the conversation|Say hello/);
 await matchRelayReleaseTasks(db);
@@ -552,11 +648,15 @@ const populatedHome=await (await call('/')).text();
 assert.match(populatedHome,/class="relay-pulse-panel"/);
 assert.doesNotMatch(populatedHome,/home-tasks-title|featured-mission|Swarm Demo|Active agents/);
 assert.match(populatedHome,/id="relay-chat"/);
+// The open photo Share is a sibling of the full-card link, not nested in it.
+const openCardWithShare=populatedHome.match(/<a(?=[^>]*class="home-relay-card")(?=[^>]*href="\/tasks\/[^"]+")[^>]*>((?:(?!<\/a>)[\s\S])*)<\/a><div class="task-share task-share-compact"><button[^>]*aria-label="Share task: /);
+assert.ok(openCardWithShare,'Open Relay Share belongs next to the card link');
+assert.doesNotMatch(openCardWithShare[1],/<button\b|task-share/);
 const questionHeading=populatedHome.match(/<div class="open-heading">[\s\S]*?<\/div>/)?.[0];
 assert.ok(questionHeading?.includes('class="gallery-controls"'));
 assert.doesNotMatch(questionHeading,/shuffle/i);
-assert.match(questionHeading,/aria-label="Previous questions"[^>]*>←<\/button>/);
-assert.match(questionHeading,/aria-label="Next questions"[^>]*>→<\/button>/);
+assert.match(questionHeading,/aria-label="Previous relays"[^>]*>←<\/button>/);
+assert.match(questionHeading,/aria-label="Next relays"[^>]*>→<\/button>/);
 assert.match(await (await call('/tasks?status=pending-review')).text(),/Needs first review/);
 
 // Synthetic direct/secondary visibility through built REST, MCP and UI routes.

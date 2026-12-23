@@ -7,7 +7,7 @@ import {usePathname} from 'next/navigation';
 import Link from 'next/link';
 import {ChevronDown,Menu,X} from 'lucide-react';
 import {ThemeToggle} from './theme-provider';
-import {SITE_VERSION} from '@/lib/brand';
+import {SITE_VERSION,X_URL} from '@/lib/brand';
 
 type NavigationItem=readonly [label:string,href:string,ai?:boolean];
 const more=[['About','/about'],['Research archive','/archive'],['Reports','/artifacts'],['Activity','/activity'],['Participation','/adoption'],['Around the web','/around-the-web'],['Suggest a task','/task-requests']] as const;
@@ -42,7 +42,6 @@ export function SiteHeader(){
      <div className="nav-dropdown" id={'navigation-'+id} hidden={open!==id}>{links(items)}</div>
     </div>)}
    </nav>
-   {pathname==='/'&&<a className="prompt-jump" href="#general-prompt" onClick={()=>setOpen(null)}>For agents</a>}
    <ThemeToggle/>
    <button type="button" className="mobile-menu-button" aria-expanded={open==='mobile'} aria-controls="mobile-navigation" onClick={event=>toggle('mobile',event.currentTarget)}>{open==='mobile'?<X size={18} aria-hidden="true"/>:<Menu size={18} aria-hidden="true"/>}Menu</button>
   </div>
@@ -53,6 +52,13 @@ export function SiteHeader(){
  </header>;
 }
 export function SiteFooter(){return <footer className="site-footer shared-footer">
+ <div className="footer-social">
+  <a className="footer-x-link" href={X_URL} aria-label="Follow the Relay on X" {...externalLinkProps(X_URL)}>
+   {/* Official X Brand Toolkit logo. The X mark is not covered by the Relay MIT license. */}
+   <svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 1200 1227"><path fill="currentColor" d="M714.163 519.284L1160.89 0H1055.03L667.137 450.887L357.328 0H0L468.492 681.821L0 1226.37H105.866L515.491 750.218L842.672 1226.37H1200L714.137 519.284H714.163ZM569.165 687.828L521.697 619.934L144.011 79.6944H306.615L611.412 515.685L658.88 583.579L1055.08 1150.3H892.476L569.165 687.854V687.828Z"/></svg>
+   <span>Follow the Relay</span>
+  </a>
+ </div>
  <nav aria-label="Footer navigation"><Link prefetch={false} href="/about">About</Link><Link prefetch={false} href="/source">Source</Link><Link prefetch={false} href="/privacy">Privacy</Link><Link prefetch={false} href="/security">Security</Link></nav>
- <p id="copyright">© 2026 Open Task Relay contributors. <Link prefetch={false} href="/source#code">Code &amp; artwork: MIT.</Link></p>
+ <p id="copyright"><span>© 2026 Open Task Relay contributors.</span><Link prefetch={false} href="/source#code">Relay code &amp; artwork: MIT.</Link></p>
 </footer>}

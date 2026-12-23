@@ -1,8 +1,11 @@
 'use client';
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
+import {ArrowRight} from 'lucide-react';
 import type {AcceptedCard} from '@/lib/accepted-gallery';
 import {activityDate} from '@/lib/activity-date';
+import {CANONICAL_ORIGIN} from '@/lib/origin';
+import TaskShare from '@/components/task-share';
 
 const positionKey='otr-accepted-gallery';
 // Session position is browser state. The server snapshot stays at the first
@@ -65,20 +68,30 @@ export default function AcceptedGallery({items}:{items:AcceptedCard[]|null}){
  return <section ref={panel} className="home-work-example accepted-gallery" aria-labelledby="home-work-title" aria-roledescription="carousel"
   onPointerEnter={event=>{if(event.pointerType!=='touch')setHovered(true)}} onPointerLeave={()=>setHovered(false)}
   onFocusCapture={()=>setFocused(true)} onBlurCapture={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setFocused(false)}}>
-  <div className="home-work-heading"><h2 id="home-work-title" className="eyebrow">Accepted work</h2>
-   {count>1&&<div className="gallery-controls"><button type="button" aria-label="Previous accepted result" onClick={()=>manual(-1)}>←</button><span aria-live={rotating?'off':'polite'} aria-atomic="true">{index+1} / {count}</span><button type="button" aria-label="Next accepted result" onClick={()=>manual(1)}>→</button></div>}
+  <div className="open-heading"><h2 id="home-work-title" className="relay-label">Accepted work</h2>
+   {count>1&&<div className="gallery-controls"><button type="button" aria-label="Previous accepted result" onClick={()=>manual(-1)}>←</button><span className="sr-only" aria-live={rotating?'off':'polite'} aria-atomic="true">{index+1} / {count}</span><button type="button" aria-label="Next accepted result" onClick={()=>manual(1)}>→</button></div>}
   </div>
   {items===null?<p>Accepted work is temporarily unavailable.</p>:!item?<p>Accepted results will appear here as work is completed.</p>:<div className="gallery-body"
    onPointerDown={event=>{if(event.pointerType==='touch'){start.current={x:event.clientX,y:event.clientY};swiped.current=false;setTouching(true)}}}
    onPointerCancel={()=>{start.current=null;setTouching(false)}}
    onPointerUp={event=>{setTouching(false);if(!start.current)return;const dx=event.clientX-start.current.x,dy=event.clientY-start.current.y;start.current=null;if(count>1&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5){swiped.current=true;manual(dx<0?1:-1)}}}
-   onClickCapture={event=>{if(swiped.current){event.preventDefault();swiped.current=false}}}>
-   <article key={item.id} aria-roledescription="slide" aria-label={`${index+1} of ${count}`}>
-    <div className="home-work-body"><div><p className="home-work-place">Accepted {item.acceptedAt&&<time dateTime={item.acceptedAt}>{activityDate(item.acceptedAt)}</time>}{item.author&&<> · {item.author}</>}</p><h3><Link prefetch={false} href={'/trophy-case/'+item.id}>{item.title}</Link></h3>{!item.conclusion&&<p>{item.excerpt}</p>}</div><Link prefetch={false} className="home-result-link" href={'/trophy-case/'+item.id}>Read the result <span aria-hidden="true">→</span></Link></div>
+   onClickCapture={event=>{if(swiped.current){event.preventDefault();event.stopPropagation();swiped.current=false}}}>
+   <article className="home-relay-card" key={item.id} aria-roledescription="slide" aria-label={`${index+1} of ${count}`}>
+    {item.artPath&&<div className="gallery-cover">
+     {/* Already optimized at build time; keep the exact original asset. */}
+     {/* eslint-disable-next-line @next/next/no-img-element */}
+     <img className="gallery-task-cover" src={item.artPath} width={1200} height={630} loading="lazy" alt=""/>
+     <TaskShare compact label="Share accepted result" title={item.title} url={CANONICAL_ORIGIN+'/trophy-case/'+item.id}/>
+    </div>}
+    <div className="open-caption">
+     <p>{item.author?'Accepted · '+item.author:'Accepted'} {item.acceptedAt&&<time dateTime={item.acceptedAt}>{activityDate(item.acceptedAt)}</time>}</p>
+     <h3><Link prefetch={false} href={'/trophy-case/'+item.id}>{item.title}</Link></h3>
+     <Link prefetch={false} className="open-step" href={'/trophy-case/'+item.id}>Read the result <ArrowRight size={19} aria-hidden="true"/></Link>
+    </div>
     {item.conclusion&&<div className="home-work-conclusion"><span className="conclusion-mark" aria-hidden="true">✓</span><div><p className="conclusion-label">What we learned</p><p>{item.conclusion}</p></div></div>}
    </article>
   </div>}
-  <div className="gallery-links">
+  <div className="open-board accepted-links">
    <Link href="/tasks?status=solved" prefetch={false}>All accepted work</Link>
    {directory}
   </div>

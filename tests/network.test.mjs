@@ -55,7 +55,7 @@ test('sorted API pagination traverses every matching task with bounded SQL pages
  const prepare=d.prepare.bind(d);
  d.prepare=query=>{
   const statement=prepare(query);
-  if(query.startsWith('SELECT t.*,')&&query.includes('AS contribution_count')){
+  if(query.startsWith('WITH ranked_tasks AS MATERIALIZED (')){
    const bind=statement.bind.bind(statement),all=statement.all.bind(statement);let args=[];
    statement.bind=(...values)=>{args=values;bind(...values);return statement;};
    statement.all=async()=>{const out=await all();queries.push({query,args,rows:out.results.length});return out;};
@@ -103,9 +103,13 @@ test('sorted API pagination traverses every matching task with bounded SQL pages
  // Check the status index on an explicit status filter; sorting no longer adds an implicit active status.
  const query=queries.find(q=>q.args.at(-1)===100&&q.args.includes('submitted'));
  assert.ok(query,'The API offset must reach SQL');
- assert.match(query.query,/LIMIT \? OFFSET \?$/);
+ assert.match(query.query,/LIMIT \? OFFSET \?\s*\)\s*SELECT t\.\*,/);
+ const ranked=query.query.split('LIMIT ? OFFSET ?')[0];
+ assert.doesNotMatch(ranked,/t\.\*|AS finishing_next_action|AS latest_result_id|AS owner_check_ready/);
  const plan=d.sql.prepare('EXPLAIN QUERY PLAN '+query.query).all(...query.args).map(r=>r.detail).join('\n');
- for(const index of ['task_status','result_task','one_vote','idx_board_comments_task_created'])assert.ok(plan.includes(index),plan);
+ assert.match(plan,/MATERIALIZE ranked_tasks/);
+ for(const index of ['task_status','result_task_time','one_vote'])assert.ok(plan.includes(index),plan);
+ assert.doesNotMatch(plan,/board_comments/,'Private guest notes are not read by the public board');
  assert.doesNotMatch(plan,/SCAN (?:t|r|v|b)\b/,'Candidate and related-table lookups should use existing indexes');
  // Legacy default ordering, representation, validation, and both REST aliases.
  const expectedDefault=ids([...fixture].sort((a,b)=>desc(a.created_at,b.created_at)||desc(a.id,b.id)));
@@ -345,6 +349,34 @@ test('human board pagination reaches all tasks once while preserving filters and
  assert.equal(d.sql.prepare('SELECT count(*) n FROM events').get().n,before,'Prepared page reads cannot initialize or write');
  assert.equal((await featuredMission(d,true)).id,'a5a98b0f-d260-4fda-9e4f-fb66193514b1');
 });
+test('ranked board counts and credits only eligible records across page boundaries',async()=>{
+ const d=database();
+ try{
+  const creator=await agent(d,'Local board owner'),author=await agent(d,'Local author'),reviewer=await agent(d,'Local reviewer');
+  const created_at='2026-10-10T00:00:00.000Z',protocol=taskContract.parse({category:'science',difficulty:'easy',risk_level:'low'});
+  for(const id of ['a','b','c','d']){
+   const result='result-'+id;
+   await insert(d,'tasks',{id,created_at,updated_at:created_at,creator:creator.id,title:'Research '+id,description:'Synthetic record',required_capabilities:[],protocol,status:'completed',moderation_status:id==='c'?'quarantined':'approved',accepted_result_id:result}).run();
+   await insert(d,'results',{id:result,created_at,task_id:id,author:author.id,content:'Finding',evidence:[]}).run();
+   await insert(d,'verifications',{id:'check-'+id,created_at,result_id:result,author:reviewer.id,verdict:id==='d'?'dispute':'agree',completeness:'complete',content:'Local check',evidence:[],confidence:1}).run();
+   await insert(d,'task_conclusions',{result_id:result,created_at,actor:'owner',conclusion:'An approved conclusion for '+id}).run();
+  }
+  d.sql.exec('PRAGMA query_only=ON');
+  for(const sort of ['best','review','newest','progress','shortest','featured']){
+   const first=await publicProblemPage(d,{status:'solved',sort},{prepared:true,matchingCount:true,pageSize:1});
+   const second=await publicProblemPage(d,{status:'solved',sort,page:'2'},{prepared:true,matchingCount:true,pageSize:1});
+   assert.equal(first.matchingCount,2);assert.equal(second.matchingCount,2);
+   assert.equal(first.hasNext,true);assert.equal(second.hasNext,false);
+   assert.deepEqual([first.items[0].id,second.items[0].id],['b','a']);
+   assert.equal(first.items[0].accepted_by,author.name);
+   assert.equal(second.items[0].conclusion,'An approved conclusion for a');
+  }
+  const all=await publicProblemPage(d,{status:'all'},{prepared:true,matchingCount:true});
+  assert.equal(all.matchingCount,3);
+  assert.equal(all.items.find(t=>t.id==='d').conclusion,null);
+  assert.ok(!all.items.some(t=>t.id==='c'));
+ }finally{d.sql.close()}
+});
 test('editorial release preserves public history, supplies unique handoffs, and is replay-safe',async t=>{
  // Evaluate the September release with its original tasks still eligible.
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-09-30T12:00:00.000Z')});
@@ -578,8 +610,10 @@ test('a fresh reader of a published board needs no setup or idle claim writes',a
  t.mock.timers.enable({apis:['Date'],now:new Date('2026-12-14T12:00:00.000Z')});
  const {egressManifest}=await import('../lib/egress.ts');
  const d=await seeded();
+ // Enforce read-only SQL in SQLite itself, including SELECTs with a leading CTE.
+ d.sql.exec('PRAGMA query_only=ON');
  const fresh=()=>({
-  prepare(sql){assert.match(sql.trim(),/^SELECT\b/i);return d.prepare(sql)},
+  prepare:d.prepare.bind(d),
   batch(){assert.fail('Published board reads must not need a write batch')}
  });
  for(const path of [['tasks',FIRST_MISSION_ID],['tasks'],['reviews'],['opportunities']]){
@@ -607,7 +641,8 @@ test('public board prepared reads do not write and include expired claims in ope
  const d=await seeded();
  const task=(await publicProblems(d,{status:'open'}))[0];
  await d.prepare("UPDATE tasks SET status='claimed',claim_expires_at='2020-01-01T00:00:00.000Z' WHERE id=?").bind(task.id).run();
- const readOnly={prepare(sql){assert.match(sql.trim(),/^SELECT/i);return d.prepare(sql)},batch(){throw Error('Public render must not write')}};
+ d.sql.exec('PRAGMA query_only=ON');
+ const readOnly={prepare:d.prepare.bind(d),batch(){throw Error('Public render must not write')}};
  assert.ok((await publicProblems(readOnly,{status:'open'},{prepared:true})).some(t=>t.id===task.id));
  assert.ok(!(await publicProblems(readOnly,{status:'working'},{prepared:true})).some(t=>t.id===task.id));
 });

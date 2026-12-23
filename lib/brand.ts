@@ -9,7 +9,12 @@ export const X_URL='https://x.com/opentaskrelay';
 export const social={title:BRAND,description:MOTTO,siteName:BRAND,type:'website' as const,url:CANONICAL_ORIGIN,images:[{url:CANONICAL_ORIGIN+'/brand/share.png',width:1733,height:907,alt:BRAND+' — '+MOTTO}]};
 export const twitter={card:'summary_large_image' as const,title:BRAND,description:MOTTO,site:X_HANDLE,creator:X_HANDLE,images:[CANONICAL_ORIGIN+'/brand/share.png']};
 
-export function pageMetadata(title:string,description:string,path:string){const url=CANONICAL_ORIGIN+path;return {title,description,alternates:{canonical:url},openGraph:{...social,title,description,url},twitter:{...twitter,title,description}}}
+export function pageMetadata(title:string,description:string,path:string,art?:{path:string;width:number;height:number;alt:string}){
+ const url=CANONICAL_ORIGIN+path,image=art&&{url:CANONICAL_ORIGIN+art.path,width:art.width,height:art.height,alt:art.alt};
+ return {title,description,alternates:{canonical:url},
+  openGraph:{...social,title,description,url,...(image?{images:[image]}:{})},
+  twitter:{...twitter,title,description,...(image?{images:[{url:image.url,alt:image.alt}]}:{})}};
+}
 
 // Serialize text as data even when a public title contains an HTML closing tag.
 export function breadcrumbJson(parent:string,path:string,title:string,detailPath:string){

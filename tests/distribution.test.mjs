@@ -88,7 +88,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    license:'CC BY 4.0',attribution:'Credit Relay.',source_license_notice:'Underlying sources retain their own licenses.',citation:'Fixture citation.'
   };
   const render=async(bundle)=>{setBundle(bundle);return renderToStaticMarkup(await Page({params:Promise.resolve({id:'fixture'})}))};
-  const learnedContent=html=>html.match(/<h2 id="learned-title">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
+  const learnedContent=html=>html.match(/<h2 id="learned-title" class="relay-label">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
   const {createElement}=await import('react');
   const escapedText=text=>renderToStaticMarkup(createElement('div',null,text)).slice(5,-6);
   await t.test('authored sections are readable and every original character survives in the record',async()=>{
@@ -118,7 +118,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    const before=JSON.stringify(fixture),html=await render(fixture),detailsStart=html.indexOf('<details class="record-details">');
    assert.ok(detailsStart>0);
    const reader=html.slice(0,detailsStart),details=html.slice(detailsStart);
-   assert.match(reader,/<h2 id="learned-title">Findings/);
+   assert.match(reader,/<h2 id="learned-title" class="relay-label">Findings/);
    assert.match(reader,/The source lists 42 records\.\nLimitation: archived data only\./);
    assert.match(reader,/&lt;script&gt;untrusted\(\)&lt;\/script&gt;/);
    assert.match(reader,/<time dateTime="2026-09-24T12:30:00Z">2026-09-24<\/time>/);

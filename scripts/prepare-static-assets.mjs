@@ -1,8 +1,10 @@
 import {readFile,mkdir,rename,rm,stat} from 'node:fs/promises';
 import {resolve} from 'node:path';
+import {buildQuestionShareCards} from './build-question-share.mjs';
 import {ASSET_STORAGE_PREFIX,STATIC_DIRECTORIES,parseStaticHeaders} from '../lib/static-assets.mjs';
 
 const client=resolve('dist/client');
+await buildQuestionShareCards(resolve(client,'brand'));
 const source=await readFile('public/_headers','utf8');
 const rules=parseStaticHeaders(source);
 if(!rules.length)throw new Error('Missing static asset header rules');
