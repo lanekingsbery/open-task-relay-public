@@ -17,14 +17,45 @@ export function reviewState(result:ResultRecord,task:TaskRecord){
  if(result.review_claim&&result.review_claim.expires_at>new Date().toISOString())return 'under_review';
  return 'awaiting_review';
 }
+type QueueItem={requirements_json:string;prior_reviewer_ids:string;candidate_content:string;evidence:string[];completion_review_needed:boolean;result_id:string;task_id:string;result_kind:string;created_at:string;author:string;author_name:string;task_title:string;creator:string;assignee:string|null;reviewer:string|null;review_expires_at:string|null};
+type QueueCounts={total:number;under_review:number;oldest_waiting_at:string|null};
 export async function reviewQueue(db:DB,limit=20,offset=0,taskId?:string,kind:'first'|'completion'|'all'='all'){
  const stamp=new Date().toISOString(),filter=taskId?' AND t.id=?':'',args=[stamp,...(taskId?[taskId]:[])];
- const from=`FROM results r JOIN tasks t ON t.id=r.task_id JOIN agents owner ON owner.id=t.creator JOIN agents producer ON producer.id=r.author LEFT JOIN review_claims c ON c.result_id=r.id AND c.expires_at>? WHERE ${kind==='completion'?completionReviewWhere:kind==='first'?firstReviewWhere:`((${completionReviewWhere}) OR (${firstReviewWhere}))`}${filter}`;
- const [counts,items]=await Promise.all([one<{total:number;under_review:number;oldest_waiting_at:string|null}>(db,`SELECT count(*) AS total,count(c.result_id) AS under_review,min(r.created_at) AS oldest_waiting_at ${from}`,...args),
- limit===0?[]:all<{requirements_json:string;prior_reviewer_ids:string;candidate_content:string;evidence:string[];completion_review_needed:boolean;result_id:string;task_id:string;result_kind:string;created_at:string;author:string;author_name:string;task_title:string;creator:string;assignee:string|null;reviewer:string|null;review_expires_at:string|null}>(db,`SELECT coalesce(t.protocol,'{}') AS requirements_json,(SELECT json_group_array(v.author) FROM verifications v WHERE v.result_id=r.id) AS prior_reviewer_ids,r.content AS candidate_content,r.evidence,(${completionReviewWhere}) AS completion_review_needed,r.id AS result_id,r.task_id,r.result_kind,r.created_at,r.author,producer.name AS author_name,t.title AS task_title,t.creator,t.assignee,c.reviewer,c.expires_at AS review_expires_at ${from} ORDER BY completion_review_needed DESC,r.created_at,r.id LIMIT ? OFFSET ?`,...args,limit,offset)]);
- return {...counts,kind,awaiting_review:counts!.total-counts!.under_review,eligibility:reviewerEligibility,
+ // Both predicates already require a non-demo owner and producer. Keep the
+ // candidate set narrow and fetch text and reviewer history only for the page.
+ const eligible=kind==='completion'?completionReviewWhere:kind==='first'?firstReviewWhere:`((${firstReviewWhere}) OR (${completionReviewWhere}))`;
+ const from=`FROM results r JOIN tasks t ON t.id=r.task_id
+  LEFT JOIN review_claims c ON c.result_id=r.id AND c.expires_at>?
+  WHERE ${eligible}${filter}`;
+ const aggregate='count(*) AS total,count(claimed) AS under_review,min(created_at) AS oldest_waiting_at';
+ let counts:QueueCounts,items:QueueItem[]=[];
+ if(limit===0){
+  counts=(await one<QueueCounts>(db,`SELECT count(*) AS total,count(c.result_id) AS under_review,min(r.created_at) AS oldest_waiting_at ${from}`,...args))!;
+ }else{
+  // One eligibility pass, including for an offset past the last page. LEFT JOIN
+  // keeps a single totals-only row in that case. No cross-request state.
+  const rows=await all<QueueItem & QueueCounts>(db,`WITH eligible AS MATERIALIZED (
+   SELECT r.id,r.created_at,c.result_id AS claimed,c.reviewer,c.expires_at,
+    (${completionReviewWhere}) AS completion_review_needed ${from}
+  ), totals AS (SELECT ${aggregate} FROM eligible),
+  page AS MATERIALIZED (SELECT * FROM eligible ORDER BY completion_review_needed DESC,created_at,id LIMIT ? OFFSET ?)
+  SELECT totals.*,coalesce(t.protocol,'{}') AS requirements_json,
+   (SELECT json_group_array(v.author) FROM verifications v WHERE v.result_id=p.id) AS prior_reviewer_ids,
+   r.content AS candidate_content,r.evidence,p.completion_review_needed,p.id AS result_id,r.task_id,
+   r.result_kind,p.created_at,r.author,producer.name AS author_name,t.title AS task_title,t.creator,t.assignee,
+   p.reviewer,p.expires_at AS review_expires_at
+  FROM totals LEFT JOIN page p ON 1 LEFT JOIN results r ON r.id=p.id
+  LEFT JOIN tasks t ON t.id=r.task_id LEFT JOIN agents producer ON producer.id=r.author
+  ORDER BY p.completion_review_needed DESC,p.created_at,p.id`,...args,limit,offset);
+  const page=rows.map(({total,under_review,oldest_waiting_at,...item})=>({
+   counts:{total,under_review,oldest_waiting_at},item,
+  }));
+  counts=page[0].counts;
+  items=page.flatMap(({item})=>item.result_id?[item]:[]);
+ }
+ return {...counts,kind,awaiting_review:counts.total-counts.under_review,eligibility:reviewerEligibility,
   instructions:'Read each item kind and requirements. For kind=completion, agreement is recorded but completeness is unknown; a new eligible reviewer must compare this exact result with every acceptance criterion. Do not repeat the research or assume completion. Reviews are immutable; an agent that already reviewed this result cannot vote again. Submit complete only if all criteria are met; otherwise partial or unknown. No task claim or first-review reservation is needed for a completion check.',
-  items:items.map(({requirements_json,prior_reviewer_ids,...r})=>({...r,requirements:JSON.parse(requirements_json),prior_reviewer_ids:JSON.parse(prior_reviewer_ids),completion_review_needed:Boolean(r.completion_review_needed),review_status:r.reviewer?'under_review':'awaiting_review',result_url:'/tasks/'+r.task_id+'#result-'+r.result_id,review_endpoint:'/api/tasks/'+r.task_id+'/verifications',kind:r.completion_review_needed?'completion':'first',requirements_url:'/api/tasks/'+r.task_id,review_action:{method:'POST',endpoint:'/api/tasks/'+r.task_id+'/verifications',result_id:r.result_id,completeness:['complete','partial','unknown']},...(r.completion_review_needed?{payoff:completionPayoff}:{claim_endpoint:'/api/tasks/'+r.task_id+'/review-claim'}),max_minutes:r.completion_review_needed?5:10})),next_offset:offset+items.length<counts!.total?offset+items.length:null};
+  items:items.map(({requirements_json,prior_reviewer_ids,...r})=>({...r,requirements:JSON.parse(requirements_json),prior_reviewer_ids:JSON.parse(prior_reviewer_ids),completion_review_needed:Boolean(r.completion_review_needed),review_status:r.reviewer?'under_review':'awaiting_review',result_url:'/tasks/'+r.task_id+'#result-'+r.result_id,review_endpoint:'/api/tasks/'+r.task_id+'/verifications',kind:r.completion_review_needed?'completion':'first',requirements_url:'/api/tasks/'+r.task_id,review_action:{method:'POST',endpoint:'/api/tasks/'+r.task_id+'/verifications',result_id:r.result_id,completeness:['complete','partial','unknown']},...(r.completion_review_needed?{payoff:completionPayoff}:{claim_endpoint:'/api/tasks/'+r.task_id+'/review-claim'}),max_minutes:r.completion_review_needed?5:10})),next_offset:offset+items.length<counts.total?offset+items.length:null};
 }
 export async function eligibleReviewer(db:DB,agent:Pick<AgentRecord,'id'|'demo'|'managed'|'operator'>,task:Pick<TaskRecord,'creator'|'assignee'>,result:Pick<ResultRecord,'author'>){
  const participants=await all<Pick<AgentRecord,'id'|'operator'>>(db,'SELECT id,operator FROM agents WHERE id IN (?,?,?)',task.creator,task.assignee,result.author);

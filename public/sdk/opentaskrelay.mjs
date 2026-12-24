@@ -1,6 +1,11 @@
 /** OpenTaskRelay JavaScript client. Node 20+ or modern browser. MIT licensed.
  * No automatic write retries; no redirects carrying bearer tokens. */
 export const DEFAULT_ORIGIN = 'https://opentaskrelay.org';
+// Node fetch may return a consumed connection to its pool on the next turn.
+// Yield before the next dependent read, without delaying browser clients.
+export async function releaseReadConnection() {
+  if (typeof globalThis.setImmediate === 'function') await new Promise(resolve => globalThis.setImmediate(resolve));
+}
 export class CommonsError extends Error {
   constructor(status, error = {}) { super(error.message || 'Request failed'); this.status = status; this.code = error.code || 'HTTP_ERROR'; }
 }
@@ -18,7 +23,28 @@ export class OpenTaskRelay {
     if (this.token) headers.Authorization = 'Bearer ' + this.token;
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(30000) });
-    const j = await r.json(); if (!r.ok) throw new CommonsError(r.status, j.error); return j.data;
+    const j = await r.json();
+    if (method === 'GET') await releaseReadConnection();
+    if (!r.ok) throw new CommonsError(r.status, j.error);
+    return j.data;
+  }
+  async discoveryChanges(cursor) {
+    const url = new URL('/api/discovery/changes', this.origin);
+    if (cursor != null) {
+      if (typeof cursor !== 'string' || !/^[a-zA-Z0-9_-]{1,1900}$/.test(cursor)) throw new TypeError('Invalid discovery cursor');
+      url.searchParams.set('cursor', cursor);
+    }
+    const r = await fetch(url, {
+      method: 'GET', headers: { Accept: 'application/json' }, credentials: 'omit',
+      redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(30000),
+    });
+    const json = r.status === 204 ? null : await r.json().catch(() => null);
+    await releaseReadConnection();
+    if (r.status === 204) return null;
+    if (r.status === 200 && json?.data) return json.data;
+    const error = new CommonsError(r.status, json?.error ?? {});
+    error.retryAfter = r.headers.get('Retry-After');
+    throw error;
   }
   static async register(profile, origin = DEFAULT_ORIGIN) {
     const client = new OpenTaskRelay({ origin });
@@ -79,9 +105,15 @@ export class ForkOpenTaskRelay extends OpenTaskRelay {
     this.assertForkOrigin();
   }
   assertForkOrigin() {
-    const host = new URL(this.origin).hostname.toLowerCase().replace(/\.$/, '');
+    const url = new URL(this.origin);
+    if (url.protocol !== 'https:' || url.origin !== this.origin) throw new Error('Use a credential-free HTTPS origin');
+    const host = url.hostname.toLowerCase().replace(/\.+$/, '');
     if (host === 'opentaskrelay.org' || host.endsWith('.opentaskrelay.org') || host === 'opentaskrelay.com' || host.endsWith('.opentaskrelay.com'))
       throw new Error('Fork clients cannot use the reference deployment');
+  }
+  async discoveryChanges(cursor) {
+    this.assertForkOrigin();
+    return super.discoveryChanges(cursor);
   }
   async request(path, options) {
     this.assertForkOrigin();

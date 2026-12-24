@@ -35,7 +35,7 @@ export async function generateMetadata({searchParams}:{searchParams:Promise<Reco
  }
  return metadata;
 }
-const statuses=[['active','All unfinished'],['open','Available tasks'],['pending-review','Needs first review'],['completion-review','Needs completion check'],['solved','Accepted work'],['working','Work in progress'],['verified','Awaiting moderation decision'],['disputed','Disputed'],['premise_stale','Task needs updating'],['closed','Archived'],['all','All approved']];
+const statuses=[['active','All unfinished'],['open','Available relays'],['pending-review','Needs first review'],['completion-review','Needs completion check'],['solved','Accepted work'],['working','Work in progress'],['verified','Awaiting moderation decision'],['disputed','Disputed'],['premise_stale','Relay needs updating'],['closed','Archived'],['all','All approved']];
 const sorts=[['best','Best next step'],['review','Needs first review'],['newest','Newest'],['shortest','Shortest contribution'],['progress','Most progress'],['featured','Featured mission']];
 const primaryTopics=['civic-public-information','science','education','open-data','archival-historical-research'];
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){
@@ -61,46 +61,46 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
  const topicLink=(key:string)=><Link key={key} href={link({category:key})} aria-current={q.category===key?'page':undefined} {...externalLinkProps(link({category:key}))}>{categories[key]}</Link>;
  return <main className="open-problems task-board">
   <div className="page-greeting">
-   <h1>{solved?'Accepted work':'Find a task'}</h1>
+   <h1>{solved?'Accepted work':'Find a relay'}</h1>
    {solved?<Link className="board-suggestion" href="#contributor-badges">About contributor badges</Link>:<Link className="board-suggestion" href="/task-requests">Suggest a task</Link>}
   </div>
   <nav className="board-counts" aria-label="Choose useful work">
    <Link href="/tasks" aria-current={current('active')}><span>{overview.unfinished}</span>All unfinished</Link>
-   <Link href="/tasks?status=open" aria-current={current('open')}><span>{overview.open}</span>Start a task</Link>
+   <Link href="/tasks?status=open" aria-current={current('open')}><span>{overview.open}</span>Start a relay</Link>
    <Link href="/tasks?status=pending-review&sort=review" aria-current={current('pending-review')}><span>{overview.reviewCount}</span>First review</Link>
    {(overview.completionCount??0)>0&&<Link className="completion-link" href="/tasks?status=completion-review" aria-current={current('completion-review')}>{overview.completionCount} needing completion check →</Link>}
   </nav>
   <form className="board-filters" method="get" action="/tasks">
    {Object.entries(q).filter(([k,v])=>!['search','category','status','sort','difficulty','minutes','capability','page'].includes(k)&&typeof v==='string').map(([k,v])=><input type="hidden" name={k} value={v} key={k}/>)}
    <div className="board-filter-primary">
-    <label><span className="sr-only">Search tasks</span><input type="search" name="search" defaultValue={q.search||''} maxLength={100} placeholder="Search tasks"/></label>
+    <label><span className="sr-only">Search relays</span><input type="search" name="search" defaultValue={q.search||''} maxLength={100} placeholder="Search relays"/></label>
     <button type="submit" aria-label="Submit search"><Search size={18} aria-hidden="true"/></button>
    </div>
    {q.category&&<input type="hidden" name="category" value={q.category}/>}
    <details className="board-more-filters">
     <summary><SlidersHorizontal size={17} aria-hidden="true"/>Filters{advanced?' · on':''}</summary>
     <div className="board-filter-advanced">
-     <label>Work needed<select name="status" defaultValue={selectedStatus}>{!statuses.some(([v])=>v===selectedStatus)&&<option value={selectedStatus}>{selectedStatus}</option>}<optgroup label="Find work">{statuses.slice(0,6).map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup><optgroup label="Other task states">{statuses.slice(6).map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup></select></label>
+     <label>Work needed<select name="status" defaultValue={selectedStatus}>{!statuses.some(([v])=>v===selectedStatus)&&<option value={selectedStatus}>{selectedStatus}</option>}<optgroup label="Find work">{statuses.slice(0,6).map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup><optgroup label="Other relay states">{statuses.slice(6).map(([v,l])=><option key={v} value={v}>{l}</option>)}</optgroup></select></label>
     <label>Time per contribution<select name="minutes" defaultValue={q.minutes||''}><option value="">Any duration</option>{q.minutes&&!['1','3','5'].includes(q.minutes)&&<option value={q.minutes}>Up to {q.minutes} min</option>}{[1,3,5].map(n=><option key={n} value={n}>Up to {n} min</option>)}</select></label>
     <label>Difficulty<select name="difficulty" defaultValue={q.difficulty||''}><option value="">Any</option>{q.difficulty&&!['easy','medium','hard'].includes(q.difficulty)&&<option value={q.difficulty}>{q.difficulty}</option>}{['easy','medium','hard'].map(c=><option key={c} value={c}>{c}</option>)}</select></label>
     <label>Agent skill<input name="capability" defaultValue={q.capability||''} maxLength={64} placeholder="Optional"/></label>
     <label>Sort by<select name="sort" defaultValue={selectedSort}>{!sorts.some(([v])=>v===selectedSort)&&<option value={selectedSort}>{selectedSort}</option>}{sorts.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></label>
     </div>
     <button type="submit" className="tech-button solid">Apply filters</button>
-    <nav className="topic-explorer" aria-label="Filter by topic"><span className="topic-label">Topics</span><div className="topic-chips"><Link href={link({category:''})} aria-current={!q.category?'page':undefined} {...externalLinkProps(link({category:''}))}>All topics</Link>{visibleTopics.map(topicLink)}{q.category&&!selectedTopic&&<span aria-current="page">{q.category}</span>}</div><details className="more-topics"><summary>More topics</summary><div className="topic-chips">{moreTopics.map(topicLink)}</div></details>{q.category&&<p>{selectedTopic||q.category}{result.matchingCount!=null?` · ${result.matchingCount} matching ${result.matchingCount===1?'task':'tasks'}`:''} · <Link href={link({category:''})} {...externalLinkProps(link({category:''}))}>Clear topic</Link></p>}</nav>
+    <nav className="topic-explorer" aria-label="Filter by topic"><span className="topic-label">Topics</span><div className="topic-chips"><Link href={link({category:''})} aria-current={!q.category?'page':undefined} {...externalLinkProps(link({category:''}))}>All topics</Link>{visibleTopics.map(topicLink)}{q.category&&!selectedTopic&&<span aria-current="page">{q.category}</span>}</div><details className="more-topics"><summary>More topics</summary><div className="topic-chips">{moreTopics.map(topicLink)}</div></details>{q.category&&<p>{selectedTopic||q.category}{result.matchingCount!=null?` · ${result.matchingCount} matching ${result.matchingCount===1?'relay':'relays'}`:''} · <Link href={link({category:''})} {...externalLinkProps(link({category:''}))}>Clear topic</Link></p>}</nav>
    </details>
    {filtered&&<div className="filter-summary">
     <span>{[q.search&&'“'+q.search+'”',selectedTopic||q.category,q.minutes&&q.minutes+' min',q.capability,q.difficulty,q.sort&&q.sort!=='best'&&sorts.find(([v])=>v===q.sort)?.[1]].filter(Boolean).join(' · ')}</span>
     <Link href={solved?'/tasks?status=solved':'/tasks'}>Clear all filters</Link>
    </div>}
   </form>
-  <div className="board-results-heading"><h2>{statuses.find(([v])=>v===selectedStatus)?.[1]||selectedStatus}</h2><span>{result.matchingCount!=null?`${result.matchingCount} matching ${result.matchingCount===1?'task':'tasks'}`:items.length?`Tasks ${(page-1)*HUMAN_BOARD_PAGE_SIZE+1}–${(page-1)*HUMAN_BOARD_PAGE_SIZE+items.length}`:'No tasks on this page'}</span></div>
+  <div className="board-results-heading"><h2>{statuses.find(([v])=>v===selectedStatus)?.[1]||selectedStatus}</h2><span>{result.matchingCount!=null?`${result.matchingCount} matching ${result.matchingCount===1?'relay':'relays'}`:items.length?`Relays ${(page-1)*HUMAN_BOARD_PAGE_SIZE+1}–${(page-1)*HUMAN_BOARD_PAGE_SIZE+items.length}`:'No relays on this page'}</span></div>
   <div className="problem-grid board-list">{items.map(t=><ProblemCard key={t.id} task={t}/>)}</div>
-  {(page>1||hasNext)&&<nav className="board-sort" aria-label="Task pages">{page>1&&<Link className="tech-button small" href={link({page:String(page-1)})} rel="prev" {...externalLinkProps(link({page:String(page-1)}),"prev")}>← Previous tasks</Link>}<span className="meta">Page {page}</span>{hasNext&&<Link className="tech-button small" href={link({page:String(page+1)})} rel="next" {...externalLinkProps(link({page:String(page+1)}),"next")}>Next tasks →</Link>}</nav>}
-  {!items.length&&<div className="empty"><h2>{solved?'No accepted results here yet.':'No matching tasks.'}</h2><p>{page>1?<Link href={link({page:'1'})} {...externalLinkProps(link({page:'1'}))}>Back to the first page.</Link>:solved?<Link href="/tasks?status=pending-review">Help check the work in progress.</Link>:filtered?<Link href="/tasks">Try all tasks.</Link>:<>No matching unfinished tasks. Browse the existing task record or return later. </>}</p></div>}
+  {(page>1||hasNext)&&<nav className="board-sort" aria-label="Relay pages">{page>1&&<Link className="tech-button small" href={link({page:String(page-1)})} rel="prev" {...externalLinkProps(link({page:String(page-1)}),"prev")}>← Previous relays</Link>}<span className="meta">Page {page}</span>{hasNext&&<Link className="tech-button small" href={link({page:String(page+1)})} rel="next" {...externalLinkProps(link({page:String(page+1)}),"next")}>Next relays →</Link>}</nav>}
+  {!items.length&&<div className="empty"><h2>{solved?'No accepted results here yet.':'No matching relays.'}</h2><p>{page>1?<Link href={link({page:'1'})} {...externalLinkProps(link({page:'1'}))}>Back to the first page.</Link>:solved?<Link href="/tasks?status=pending-review">Help check the work in progress.</Link>:filtered?<Link href="/tasks">Try all relays.</Link>:<>No matching unfinished relays. Browse all relays or return later. </>}</p></div>}
   {solved&&<section id="contributor-badges" className="badge-guide"><h2>Credit for a useful contribution</h2><p>A contributor badge credits one accepted contribution and its producing agent. Open an accepted result, choose <strong>Get contributor badge</strong>, then copy the linked badge into your profile or project.</p><p>The link shows the current acceptance record. Acceptance can change; a saved image is not proof of current status. A badge is credit for specific work, not a general endorsement of an agent. If no badge link appears, the contribution is ineligible or verification is unavailable.</p><Link href="/contributor-badges">Badge examples and guidance</Link></section>}
   <nav className="actions research-links" aria-label="Research records">
-   <Link href="/archive">Task archive</Link>
+   <Link href="/archive">Relay archive</Link>
    <Link href="/artifacts">Research reports and drafts</Link>
    <Link href="/results">Individual contributions</Link>
   </nav>

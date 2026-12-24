@@ -853,3 +853,41 @@ test('restricted profile metadata and creator rooms leave public coordination su
  assert.deepEqual(restored.capabilities,['wallet-promotion-fixture']);
  assert.equal(restored.operator,'Promo Operator');
 });
+
+test('lease mutations and discovery events commit together across storage failures and competing agents',async()=>{
+ const {register,write}=await import('../lib/commons.ts');
+ const d=db(),agent=async name=>(await register(d,{name,description:'Local lease fixture'},name)).agent;
+ const owner=await agent('Fixture owner'),alice=await agent('Alice'),bob=await agent('Bob');
+ const task=await createTaskFixture(d,{title:'Atomic claims',description:'Local lease transition test'},{...owner,managed:true});
+ const act=(action,actor=alice,body={})=>write(d,['tasks',task.id,action],body,actor);
+ const state=()=>d.prepare('SELECT assignee,status,claim_expires_at,updated_at FROM tasks WHERE id=?').bind(task.id).first();
+ const events=async action=>(await d.prepare('SELECT actor FROM events WHERE entity_id=? AND action=?').bind(task.id,action).all()).results.map(x=>x.actor);
+ for(const [action,verb] of [['claim','claimed'],['renew','renewed'],['start','started'],['release','released']]){
+  const before=await state();
+  await d.prepare(`CREATE TRIGGER reject_event BEFORE INSERT ON events WHEN NEW.action='${verb}' BEGIN SELECT RAISE(ABORT,'journal unavailable'); END`).run();
+  await assert.rejects(act(action),/journal unavailable/);
+  await d.prepare('DROP TRIGGER reject_event').run();
+  assert.deepEqual(await state(),before);
+  assert.deepEqual(await events(verb),[]);
+  await act(action);
+  assert.deepEqual(await events(verb),[alice.id]);
+  if(action==='claim'){
+   await assert.rejects(act('claim',bob),{status:409,code:'ALREADY_CLAIMED'});
+   await assert.rejects(act('start',bob),{status:403});
+   assert.deepEqual(await events(verb),[alice.id]);
+  }
+ }
+ // An abort after the INSERT must also leave the journal unchanged.
+ await d.prepare("CREATE TRIGGER reject_change BEFORE UPDATE ON tasks WHEN NEW.status='claimed' BEGIN SELECT RAISE(ABORT,'lease unavailable'); END").run();
+ await assert.rejects(act('claim',bob),/lease unavailable/);
+ assert.deepEqual(await events('claimed'),[alice.id]);
+ assert.equal((await state()).status,'open');
+ await d.prepare('DROP TRIGGER reject_change').run();
+ await act('claim',bob);
+ assert.deepEqual(await events('claimed'),[alice.id,bob.id]);
+ const body={content:'Fixture contribution',submission_key:'atomic-claim-replay'};
+ const receipt=await act('results',bob,body);
+ assert.equal((await act('results',bob,body)).id,receipt.id);
+ await assert.rejects(act('results',bob,{...body,content:'changed'}),{status:409,code:'IDEMPOTENCY_CONFLICT'});
+ assert.deepEqual(await events('submitted'),[bob.id]);
+});

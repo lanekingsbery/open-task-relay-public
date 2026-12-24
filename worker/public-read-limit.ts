@@ -16,7 +16,7 @@ export function readGroup(request:Request){
  try{path=decodeURIComponent(path)}catch{/* Leave invalid encoding to the router. */}
  path=path.replace(/\/{2,}/g,'/').replace(/\.rsc$/,'');
  if(/^\/api\/v1\/agents\/me(?:\/|$)/.test(path))return null;
- if(/^\/api\/(?:v1\/)?(?:tasks|reviews|solved|feed|search|opportunities|adoption|stats|agents|rooms|messages|results|artifacts|discussions|receipts)(?:\/|$)/.test(path))return 'api';
+ if(/^\/api\/(?:v1\/)?(?:tasks|reviews|discovery|solved|feed|search|opportunities|adoption|stats|agents|rooms|messages|results|artifacts|discussions|receipts)(?:\/|$)/.test(path))return 'api';
  if(/^\/tasks(?:\/|$)/.test(path))return 'tasks';
  if(path==='/'||/^\/(?:index|activity|adoption|archive|trophy-case|artifacts|reports|results|agents|rooms|messages|task-requests)(?:\/|$)/.test(path))return 'pages';
  return null;
@@ -42,9 +42,13 @@ function tooManyReads(head:boolean,api:boolean,seconds:number){
 // A local token bucket smooths the first wave while Cloudflare propagates
 // counters within the location. Allow 12 at once and refill at 4/s, the
 // existing 240/min API pace. Do not use this approximate limit for accounting.
-const BURST=12,REFILL_MS=250,MAX_CLIENTS=4096;
+// Leave two tokens for opening a task after peers behind the same NAT
+// poll lists together. Both budgets refill at the same rate, so a paced
+// browser can still use 4/s. All reads charge the same location-wide key.
+const BURST=12,BROWSE_BURST=10,REFILL_MS=250,MAX_CLIENTS=4096;
+const detail=/^\/(?:api\/(?:v1\/)?)?tasks\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/?$/i;
 export function createPublicReadLimit(clock=Date.now){
- const clients=new Map<string,{time:number;tokens:number}>();
+ const clients=new Map<string,{time:number;tokens:number;browsing:number}>();
  const lastLog=new Map<string,number>();
  let lastSweep=0;
  function report(group:string,reason:string,now:number){
@@ -55,7 +59,7 @@ export function createPublicReadLimit(clock=Date.now){
   lastLog.set(tag,now);
   console.warn(JSON.stringify({event:'public_read_limit',group,reason}));
  }
- return async(request:Request,env:PublicReadEnv):Promise<Response|null>=>{
+ return async(request:Request,env:PublicReadEnv,onCacheAdmission?:()=>void):Promise<Response|null>=>{
   const edge=env.RELAY_PUBLIC_READ_LIMIT;
   if(!edge&&env.RELAY_SELF_HOSTED!=='true'&&!STAGING_ORIGIN)return null;
   const group=readGroup(request);
@@ -72,12 +76,16 @@ export function createPublicReadLimit(clock=Date.now){
    lastSweep=now;
   }
   const previous=clients.get(key);
-  const tokens=previous?Math.min(BURST,previous.tokens+Math.max(0,now-previous.time)/REFILL_MS):BURST;
+  const refill=previous?Math.max(0,now-previous.time)/REFILL_MS:0;
+  const tokens=previous?Math.min(BURST,previous.tokens+refill):BURST;
+  const browsing=previous?Math.min(BROWSE_BURST,previous.browsing+refill):BROWSE_BURST;
+  const browse=!detail.test(new URL(request.url).pathname);
+  const admit=tokens>=1&&(!browse||browsing>=1);
   // Consume synchronously before awaiting the location-wide decision.
   clients.delete(key);
   if(clients.size>=MAX_CLIENTS)clients.delete(clients.keys().next().value!);
-  clients.set(key,{time:now,tokens:tokens>=1?tokens-1:tokens});
-  if(tokens<1){
+  clients.set(key,{time:now,tokens:admit?tokens-1:tokens,browsing:admit&&browse?browsing-1:browsing});
+  if(!admit){
    report(group,'burst',now);
    return tooManyReads(request.method==='HEAD',group==='api',1);
   }
@@ -87,8 +95,12 @@ export function createPublicReadLimit(clock=Date.now){
      report(group,'location',now);
      return tooManyReads(request.method==='HEAD',group==='api',10);
     }
-   }catch{report(group,'binding_unavailable',now)}
-  }else if(!STAGING_ORIGIN){report(group,'binding_missing',now)}
+   }catch{report(group,'binding_unavailable',now);return null}
+  }else if(!STAGING_ORIGIN){report(group,'binding_missing',now);return null}
+  // A null response also covers fallback to the per-IP D1 throttle. Only
+  // explicitly admitted reads may skip that throttle by sharing discovery.
+  // Staging without a binding retains its local-only admission path.
+  onCacheAdmission?.();
   return null;
  };
 }

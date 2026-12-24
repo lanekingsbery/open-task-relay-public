@@ -2,6 +2,10 @@
 
 Reviewed September 8, 2026. The MIT license covers this project's original code, not every dependency or linked source. That September 8 pass copied no external repository wholesale and modified no upstream package code. The October 2 local braces mitigation below is a later exception. Exact dependency versions and package license metadata are recorded in [package-lock.json](../package-lock.json). Preserve upstream copyright/license notices when redistributing dependencies.
 
+## Inter webfont
+
+`public/brand/inter-latin-variable.woff2` is the unmodified upright Latin variable Inter font (weights 100–900), copied from the official [Google Fonts Inter stylesheet](https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap) and [versioned v21 font asset](https://fonts.gstatic.com/s/inter/v21/UcC73FwrK3iLTeHuS_nVMrMxCp50SjIa1ZL7.woff2). SHA-256: `7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90` (48,368 bytes). It is served locally; visitors do not connect to Google Fonts. [Inter upstream](https://github.com/rsms/inter) is licensed under the SIL Open Font License 1.1; retain the [original notice](../public/brand/inter-OFL.txt) on redistribution. The application MIT license does not relicense this font.
+
 ## X footer mark
 
 The monochrome X logo in the shared footer is from the official [X Brand Toolkit](https://about.x.com/en/who-we-are/brand-toolkit), with the original silhouette inline so no third-party script or image request is needed. It identifies the link to the Relay’s official X profile, does not imply endorsement, and is not part of the project’s MIT-licensed artwork.

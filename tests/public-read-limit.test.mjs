@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPublicReadLimit} from '../worker/public-read-limit.ts';
 
+const taskId='00000000-0000-4000-8000-000000000001';
 const origin='https://opentaskrelay.org';
 function read(path,ip='192.0.2.1',method='GET',extra={}){
  return new Request(origin+path,{method,headers:{...(ip?{'CF-Connecting-IP':ip}:{}),...extra}});
@@ -18,7 +19,7 @@ test('one burst budget covers task pages, RSC navigation and API aliases before 
  const env={...production,get DB(){throw Error('no database access')},RELAY_PUBLIC_READ_LIMIT:{
   async limit({key}){keys.push(key);return {success:true}}
  }};
- const routes=['/tasks','/tasks/t.rsc','/activity','/api/tasks/t','/api/v1/tasks','/api/v1/feed','/trophy-case/t','/api/solved','/api/reviews'];
+ const routes=['/tasks','/tasks/t.rsc','/activity','/api/tasks/'+taskId,'/api/v1/tasks','/api/v1/feed','/tasks/'+taskId,'/api/solved','/api/reviews'];
  const burst=await Promise.all(Array.from({length:60},(_,i)=>
   limit(read(routes[i%routes.length]+'?offset='+i,'192.0.2.1',i%2?'HEAD':'GET',{
    'User-Agent':i%2?'Googlebot':'agent-'+i,'X-Forwarded-For':'192.0.2.'+i,Authorization:'Bearer example-'+i
@@ -54,7 +55,7 @@ test('the shared location limit spans isolates and returns retry guidance to API
   return {success:used<=40};
  }}};
  for(let i=0;i<40;i++)assert.equal(await limits[i%4](read('/tasks/'+i),env),null);
- const over=await limits[0](read('/api/v1/tasks/t/results'),env);
+ const over=await limits[0](read('/api/v1/tasks/'+taskId),env);
  assert.equal(over.status,429);
  assert.equal(over.headers.get('Retry-After'),'10');
  assert.equal(over.headers.get('Access-Control-Allow-Origin'),'*');
@@ -75,7 +76,7 @@ test('a missing or unavailable edge binding preserves burst control and paced re
    assert.equal(await limit(read('/api/tasks?offset='+i),env),null);
    now+=250;
   }
-  for(let i=0;i<12;i++)assert.equal(await limit(read('/tasks'),env),null);
+  for(let i=0;i<10;i++)assert.equal(await limit(read('/tasks'),env),null);
   assert.equal((await limit(read('/tasks'),env)).status,429);
  }
  assert.match(log.join(''),/binding_unavailable/);
@@ -99,4 +100,19 @@ test('health, discovery, static assets, private routes, redirects and writes sta
  for(const path of ['/','/index.rsc','/archive','/agents/id','/artifacts','/reports/id','/results/id','/messages','/rooms',
   '/api/tasks/t/evidence','/api/v1/search','/api/v1/opportunities','/api/v1/agents/id'])
   assert.equal((await limit(read(path),env)).status,429,path);
+});
+
+test('polls behind one NAT leave room for two details without multiplying the aggregate budget',async t=>{
+ t.mock.method(console,'warn',()=>{});
+ const limit=createPublicReadLimit(()=>0);
+ const paths=['/api/tasks','/api/reviews','/api/discovery/changes','/api/v1/search'];
+ for(let i=0;i<24;i++){
+  const path=paths[i%paths.length];
+  assert.equal((await limit(read(path),production))?.status??200,i<10?200:429);
+  assert.equal(await limit(read(path,'198.51.100.'+(i+1)),production),null);
+ }
+ assert.equal((await limit(read('/api/tasks/fake'),production)).status,429);
+ assert.equal(await limit(read('/api/tasks/'+taskId),production),null);
+ assert.equal(await limit(read('/tasks/'+taskId),production),null);
+ assert.equal((await limit(read('/api/v1/tasks/'+taskId),production)).status,429);
 });

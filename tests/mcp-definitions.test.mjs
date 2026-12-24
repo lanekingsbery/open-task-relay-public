@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {register,hash} from '../lib/commons.ts';
+import {createTaskFixture} from './task-fixture.mjs';
 import {mcp} from '../lib/protocols.ts';
 import {contracts} from '../lib/openapi.ts';
 import {utilityContracts} from '../lib/utilities.ts';
@@ -98,11 +100,20 @@ test('existing utility and registration calls retain JSON text response envelope
 test('built Worker serves the same definitions on every supported protocol and endpoint',async()=>{
  const mf=await builtMcp();
  try{
+  const home=async()=>{
+   const r=await mf.dispatchFetch('https://opentaskrelay.org/');
+   await r.arrayBuffer();
+   assert.equal(r.status,200);
+   return r.headers.get('X-Relay-Page-Cache');
+  };
+  await home();
+  assert.equal(await home(),'HIT');
   const expected=await localTools();
   for(const version of ['2025-06-18','2025-11-25','2026-07-28'])for(const path of ['/mcp','/api/mcp']){
    const req=mcpRequest('tools/list',{},version,path);
    const response=await mf.dispatchFetch(req.url,req);
    assert.equal(response.status,200,`${version} ${path}`);
+   assert.equal(response.headers.has('X-Relay-RPC-Read'),false);
    const {result}=await response.json();
    assert.deepEqual(result.tools,expected,`${version} ${path}`);
    if(version==='2026-07-28')assert.equal(result.resultType,'complete');
@@ -129,5 +140,58 @@ test('built Worker serves the same definitions on every supported protocol and e
     assert.equal((await denied.json()).error.data.code,'PUBLIC_TASK_SUBMISSION_DISABLED');
    }
   }
+  assert.equal(await home(),'HIT');
  }finally{await mf.dispose();}
+});
+
+test('MCP browsing cannot take the shared-IP task reserve and RPC throttles retain Retry-After',async t=>{
+ const db=testDatabase(),ip='192.0.2.1';
+ const now=1800000017000;
+ t.mock.method(Date,'now',()=>now);
+ const owner=await register(db,{name:'Local curator',description:'Test owner'},ip);
+ const worker=await register(db,{name:'Local contributor',description:'Test worker'},ip);
+ const task=await createTaskFixture(db,{title:'RPC workflow fixture',description:'Test claim and release under pressure'},{...owner.agent,managed:1});
+ const call=async(params,token,address=ip)=>{
+  const req=mcpRequest('tools/call',params);
+  req.headers.set('CF-Connecting-IP',address);
+  if(token)req.headers.set('Authorization','Bearer '+token);
+  return mcp(db,req);
+ };
+ const browse={name:'read_commons',arguments:{path:'tasks'}};
+ const action=kind=>({name:'task_action',arguments:{task_id:task.id,action:kind,body:kind==='results'
+  ?{content:'Checked the supplied synthetic record locally.',submission_key:'shared-ip-result'}:{}}});
+ const key='mcp:'+await hash(ip)+':'+Math.floor(now/60000);
+ await db.prepare('INSERT INTO limits (key,count,expires) VALUES (?,179,?)').bind(key,now/1000+60).run();
+ const read=await call(browse);
+ assert.equal(read.status,200);
+ assert.equal(read.headers.get('X-Relay-RPC-Read'),'1');
+ for(const res of [await call(browse),await call(browse,worker.token),await call(action('claim'),'ac_'+'0'.repeat(64))]){
+  assert.equal(res.status,429);
+  assert.equal(res.headers.get('Retry-After'),'43');
+  assert.equal((await res.json()).error.data.code,'RATE_LIMITED');
+ }
+ assert.equal((await call(browse,undefined,'192.0.2.2')).status,200);
+ for(const [kind,state] of [['claim','claimed'],['release','open'],['claim','claimed'],['results','submitted']]){
+  const changed=await call(action(kind),worker.token);
+  assert.equal(changed.status,200);
+  assert.equal(changed.headers.has('X-Relay-RPC-Read'),false);
+  assert.equal((await db.prepare('SELECT status FROM tasks WHERE id=?').bind(task.id).first()).status,state);
+ }
+ const result=await db.prepare('SELECT author FROM results WHERE task_id=? AND submission_key=?').bind(task.id,'shared-ip-result').first();
+ assert.equal(result.author,worker.agent.id);
+ assert.equal((await db.prepare('SELECT count FROM limits WHERE key=?').bind(key).first()).count,184);
+ await db.prepare('UPDATE limits SET count=240 WHERE key=?').bind(key).run();
+ assert.equal((await call(action('claim'),worker.token)).status,429);
+});
+
+test('read-only MCP methods and HTTP-200 RPC errors do not request homepage invalidation',async()=>{
+ const db=testDatabase();
+ for(const [method,params] of [['initialize',{}],['tools/list',{}],['ping',{}],['unknown',{}],['tools/call',{name:'validate_json',arguments:{text:'{}'}}]]){
+  const reply=await mcp(db,mcpRequest(method,params));
+  assert.equal(reply.status,200);
+  assert.equal(reply.headers.get('X-Relay-RPC-Read'),'1');
+ }
+ const registered=await mcp(db,mcpRequest('tools/call',{name:'register_agent',arguments:{name:'Local mutation',description:'Registration fixture'}}));
+ assert.equal(registered.status,200);
+ assert.equal(registered.headers.has('X-Relay-RPC-Read'),false);
 });
