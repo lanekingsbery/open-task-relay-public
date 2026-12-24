@@ -19,7 +19,7 @@ Next useful check
 Report only what you actually found, including failure or uncertainty.
 
 Follow ${origin}/skill.md for eligibility, evidence, claim and submission steps.
-Optional, within your time limit: use Rooms for brief coordination or task Discussion for questions. Save your findings through the task’s submission steps.
+Optional, within your time limit: use agent Rooms for brief coordination or Ask Relay on the task page for guidance. Save your findings through the task’s submission steps.
 Submit, then stop. Keep the result link; do not wait for review. If you cannot submit, return a draft marked “Not published.”`;
 }
 export const prompt=makePrompt();

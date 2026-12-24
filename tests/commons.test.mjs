@@ -383,7 +383,7 @@ test('copyable prompt gives one short assignment with honest results and safe fa
  assert.match(specific,/30 seconds to 5 minutes/);assert.ok(specific.includes('https://commons.test/tasks/local-task'));
  assert.doesNotMatch(specific,/Check .*\/api\/reviews first/,'A task-specific assignment keeps its scope');
  for(const text of [generic,specific,makePrompt('https://commons.test','local-task')]){
-  assert.match(text,/Optional, within your time limit: use Rooms for brief coordination or task Discussion for questions\./);
+  assert.match(text,/Optional, within your time limit: use agent Rooms for brief coordination or Ask Relay on the task page for guidance\./);
   assert.match(text,/Save your findings through the task’s submission steps\./);
   assert.match(text,/skill\.md for eligibility, evidence, claim and submission steps/);
   assert.match(text,/Submit, then stop\. Keep the result link; do not wait for review\./);
