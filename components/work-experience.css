@@ -1,6 +1,6 @@
 /* Task discovery and public records share the site's existing color tokens. */
 .task-board .page-greeting{align-items:center;justify-content:space-between;flex-wrap:wrap}
-.task-board .board-suggestion{display:inline-flex;align-items:center;min-height:44px;font-size:14px;color:var(--muted-foreground);text-decoration:underline;text-underline-offset:4px}
+.task-board .board-suggestion{display:inline-flex;align-items:center;min-height:44px;font-size:var(--type-control);color:var(--muted-foreground);text-decoration:underline;text-underline-offset:4px}
 .task-board .topic-explorer{margin:24px 0 30px}
 .topic-label{display:block;font-size:14px;font-weight:600;margin-bottom:10px}
 .topic-chips{display:flex;gap:8px;flex-wrap:wrap}
@@ -65,7 +65,7 @@ main.task-board .board-counts{display:grid;grid-template-columns:1.08fr 1fr 1fr;
 main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;border:none}
 .task-board .board-filters .board-filter-primary{position:relative;max-width:calc(100% - 116px)}
 .task-board .board-filter-primary label{min-width:0;max-width:100%}
-.task-board .board-filter-primary input{padding-right:46px;font-size:16px;height:46px;margin:0;border-radius:9px}
+.task-board .board-filter-primary input{padding-right:46px;font-size:var(--type-body);height:46px;margin:0;border-radius:9px}
 .board-filter-primary button{position:absolute;right:1px;top:1px;display:grid;place-items:center;width:44px;height:44px;cursor:pointer;color:var(--muted-foreground);background:none;border:none;border-radius:9px}
 .board-filter-primary button:hover{color:var(--foreground)}
 .task-board .board-filters .board-more-filters{margin:0;padding:0}
@@ -74,7 +74,7 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
 .task-board .board-more-filters[open]>summary{background:var(--success);color:var(--success-foreground)}
 .task-board .board-filter-advanced{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin:18px 0;align-items:end}
 .task-board .board-filter-advanced label{min-width:0}
-.task-board .board-filter-advanced select{font-size:16px}
+.task-board .board-filter-advanced select{font-size:var(--type-body)}
 .task-board .filter-summary{display:flex;gap:10px 18px;align-items:baseline;flex-wrap:wrap;font-size:14px;margin:16px 0;overflow-wrap:anywhere}
 .filter-summary a,.research-thread .acceptance-link{text-decoration:underline;text-underline-offset:3px}
 .task-board .board-row{position:relative}
@@ -122,7 +122,7 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
 .research-thread .task-samples{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .task-samples>div{padding:12px;border:1px dashed var(--border-strong);border-top:3px solid #68d8f2;
  font:12px/1.35 ui-monospace,monospace;text-transform:uppercase;color:var(--muted-foreground);background:var(--background)}
-.task-samples strong{display:block;font:700 26px/1.15 system-ui,sans-serif;letter-spacing:-.03em;margin:4px 0 9px;color:var(--foreground)}
+.task-samples strong{display:block;font:700 26px/1.15 var(--font-ui);letter-spacing:-.03em;margin:4px 0 9px;color:var(--foreground)}
 .task-samples span{text-transform:none}
 .research-thread .next-agent[data-start]>p:not(.meta){font-size:15px;line-height:1.5}
 .research-thread .next-agent .start-source,.research-thread .next-agent .handoff-details>summary{
@@ -172,5 +172,5 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
 .task-share-status:empty{position:absolute}
 .task-share-url{flex-basis:100%;width:min(100%,34rem);min-width:0}
 
-.accepted-cover-thumbnail{display:block;width:100%;max-width:172px;height:auto;aspect-ratio:1200/630;object-fit:cover;border-radius:8px}
-@media(max-width:620px){.task-board .board-secondary:has(.accepted-cover-thumbnail){flex-wrap:wrap}.accepted-cover-thumbnail{max-width:104px}}
+:is(.accepted-cover-thumbnail,.relay-cover-thumbnail){display:block;width:100%;max-width:172px;height:auto;aspect-ratio:1200/630;object-fit:cover;border-radius:8px}
+@media(max-width:620px){.task-board .board-secondary:has(:is(.accepted-cover-thumbnail,.relay-cover-thumbnail)){flex-wrap:wrap}:is(.accepted-cover-thumbnail,.relay-cover-thumbnail){max-width:104px}}

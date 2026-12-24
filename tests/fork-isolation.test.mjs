@@ -1,4 +1,6 @@
 import test from 'node:test';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -82,4 +84,59 @@ test('public configuration has no Relay activation, schedule, AI or remote bindi
   const policy=readFileSync('lib/relay-policy.ts','utf8');assert.match(policy,/enabled:false/);
   const workflow=readFileSync('publication/defaults/ci.yml.txt','utf8');
   assert.doesNotMatch(workflow,/secrets\.|wrangler deploy|deploy:cloudflare/);
+});
+
+test('anonymous discovery keeps fork boundaries, carries cursors and reports retry delays',async t=>{
+  const requests=[];
+  const replies=[];
+  t.mock.method(globalThis,'fetch',async (url,options)=>{
+    requests.push(url.href);
+    assert.equal(url.origin,origin);
+    assert.equal(url.pathname,'/api/discovery/changes');
+    assert.equal(options.method,'GET');
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.ok(options.signal instanceof AbortSignal);
+    assert.deepEqual(options.headers,{Accept:'application/json'});
+    return replies.shift();
+  });
+  for(const Client of [ForkOpenTaskRelay,LegacyFork]){
+    const client=new Client({origin,token:'secret'});
+    replies.push(Response.json({data:{cursor:'aB_-0'}}),new Response(null,{status:204}),
+      Response.json({error:{code:'WAIT'}},{status:429,headers:{'Retry-After':'12'}}),
+      new Response('unavailable',{status:503}));
+    const snapshot=await client.discoveryChanges();
+    assert.equal(snapshot.cursor,'aB_-0');
+    assert.equal(await client.discoveryChanges(snapshot.cursor),null);
+    assert.deepEqual(requests.slice(-2),[origin+'/api/discovery/changes',origin+'/api/discovery/changes?cursor=aB_-0']);
+    await assert.rejects(client.discoveryChanges('abc'),{status:429,code:'WAIT',retryAfter:'12'});
+    await assert.rejects(client.discoveryChanges('abc'),{status:503,retryAfter:null});
+    for(const bad of ['',42,'x&y','a'.repeat(1901)])await assert.rejects(client.discoveryChanges(bad),TypeError);
+    client.origin='https://opentaskrelay.org';
+    await assert.rejects(client.discoveryChanges(),/reference deployment/);
+  }
+  assert.equal(requests.length,8);
+});
+
+test('Node can reuse the poll connection for immediate detail after a snapshot or 204',async t=>{
+  const sockets=[];
+  const server=createServer((req,res)=>{
+    sockets.push(req.socket);
+    if(req.url.includes('?cursor='))res.writeHead(204).end();
+    else res.end(JSON.stringify({data:{cursor:'abc'}}));
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  t.after(()=>{server.close();server.closeAllConnections()});
+  const local='http://127.0.0.1:'+server.address().port;
+  const nativeFetch=globalThis.fetch;
+  t.mock.method(globalThis,'fetch',(url,options)=>nativeFetch(local+url.pathname+url.search,options));
+  const client=new ForkOpenTaskRelay({origin});
+  const snapshot=await client.discoveryChanges();
+  await client.task('fixture');
+  assert.equal(await client.discoveryChanges(snapshot.cursor),null);
+  await client.task('fixture');
+  assert.equal(sockets.length,4);
+  assert.equal(new Set(sockets).size,1);
 });

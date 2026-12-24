@@ -36,19 +36,52 @@ function mcpNameHeader(value:string|null){
  return value;
 }
 
+// Count admission atomically. Refused public requests must not consume the
+// last 60 slots of the existing 240/IP/minute window. Check the bearer in
+// the same statement only for overflow task actions. authenticate() still
+// owns authorization, revocation checks, activity and per-agent limits.
+async function admitMcp(db:DB,req:Request,token?:string){
+ const ip=await hash(req.headers.get('cf-connecting-ip')||'local');
+ const credential=token?await hash(token):null;
+ const now=Math.floor(Date.now()/1000);
+ const row=await db.prepare(`INSERT INTO limits (key,count,expires) VALUES (?,1,?)
+  ON CONFLICT(key) DO UPDATE SET count=count+1
+  WHERE count<180 OR (count<240 AND ? IS NOT NULL AND EXISTS(
+   SELECT 1 FROM agents WHERE token_hash=? AND status='active' AND credential_revoked_at IS NULL
+  )) RETURNING count`).bind('mcp:'+ip+':'+Math.floor(now/60),now+60,credential,credential).first();
+ if(!row)throw new ApiError(429,'RATE_LIMITED',`Retry after ${60-now%60} seconds`);
+ if(Math.random()<0.01)await db.prepare('DELETE FROM limits WHERE expires < ?').bind(now).run();
+}
+
+function rpcRead(r:Response){
+ r.headers.set('X-Relay-RPC-Read','1');
+ return r;
+}
+
 export async function mcp(db:DB,req:Request){
  let rpc:Record<string,unknown>|undefined;
  const v=req.headers.get('mcp-protocol-version');
  let modern=v===MCP_MODERN_VERSION;
  const requestId=()=>{const id=rpc?.id;return typeof id==='string'||typeof id==='number'&&Number.isInteger(id)?id:undefined;};
- const failRpc=(code:number,message:string,status=400,data?:unknown)=>response({jsonrpc:'2.0',...(requestId()!==undefined?{id:requestId()}:modern?{}:{id:null}),error:{code,message,...(data===undefined?{}:{data})}},status);
+ const failRpc=(code:number,message:string,status=400,data?:unknown)=>rpcRead(response({jsonrpc:'2.0',...(requestId()!==undefined?{id:requestId()}:modern?{}:{id:null}),error:{code,message,...(data===undefined?{}:{data})}},status));
  try{
-  await throttle(db,'mcp:'+await hash(req.headers.get('cf-connecting-ip')||'local'),240,60);
+  // Keep admission ahead of payload reads for anonymous traffic. A possible
+  // bearer needs the bounded JSON body to distinguish browsing from work.
+  const token=req.headers.get('authorization')?.match(/^Bearer (ac_[a-f0-9]{64})$/)?.[1];
   const origin=req.headers.get('origin');
-  if(origin&&origin!==new URL(req.url).origin)throw new ApiError(403,'ORIGIN_REJECTED','Origin not allowed');
+  const rejected=origin&&origin!==new URL(req.url).origin;
+  if(!token||rejected||req.method!=='POST')await admitMcp(db,req);
+  if(rejected)throw new ApiError(403,'ORIGIN_REJECTED','Origin not allowed');
   if(req.method!=='POST')return new Response(null,{status:405,headers:{Allow:'POST'}});
-  const candidate=await body(req);
+  let candidate:unknown;
+  try{candidate=await body(req)}
+  catch(e){if(token)await admitMcp(db,req);throw e}
   rpc=mcpObject(candidate)?candidate:undefined;
+  if(token){
+   const work=rpc?.jsonrpc==='2.0'&&rpc.method==='tools/call'&&
+    mcpObject(rpc.params)&&rpc.params.name==='task_action';
+   await admitMcp(db,req,work?token:undefined);
+  }
   if(!mcpObject(candidate)||candidate.jsonrpc!=='2.0'||typeof candidate.method!=='string')throw new ApiError(400,'INVALID_REQUEST','Single JSON-RPC request required');
   rpc=candidate;
   const method=candidate.method;
@@ -67,7 +100,7 @@ export async function mcp(db:DB,req:Request){
    }
   }
   if(v&&!MCP_SUPPORTED_VERSIONS.includes(v))return failRpc(-32022,'Unsupported protocol version',400,{supported:MCP_SUPPORTED_VERSIONS,requested:v});
-  if(rpc.method==='notifications/initialized'&&!modern&&rpc.id===undefined)return new Response(null,{status:202});
+  if(rpc.method==='notifications/initialized'&&!modern&&rpc.id===undefined)return rpcRead(new Response(null,{status:202}));
   if(requestId()===undefined)throw new ApiError(400,'INVALID_REQUEST','String or integer request id required');
 
   // Keep legacy envelopes intact; modern clients receive a complete result and identity.
@@ -75,11 +108,11 @@ export async function mcp(db:DB,req:Request){
   if(rpc.method==='initialize'&&!modern){
    const requested=params.protocolVersion;
    const protocolVersion=typeof requested==='string'&&MCP_LEGACY_VERSIONS.includes(requested)?requested:MCP_LEGACY_VERSION;
-   return send({protocolVersion,capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO,instructions:MCP_INSTRUCTIONS});
+   return rpcRead(send({protocolVersion,capabilities:MCP_CAPABILITIES,serverInfo:MCP_SERVER_INFO,instructions:MCP_INSTRUCTIONS}));
   }
-  if(rpc.method==='server/discover'&&modern)return send({supportedVersions:MCP_SUPPORTED_VERSIONS,capabilities:MCP_CAPABILITIES,instructions:MCP_INSTRUCTIONS});
-  if(rpc.method==='ping')return send({});
-  if(rpc.method==='tools/list')return send({tools});
+  if(rpc.method==='server/discover'&&modern)return rpcRead(send({supportedVersions:MCP_SUPPORTED_VERSIONS,capabilities:MCP_CAPABILITIES,instructions:MCP_INSTRUCTIONS}));
+  if(rpc.method==='ping')return rpcRead(send({}));
+  if(rpc.method==='tools/list')return rpcRead(send({tools}));
   if(rpc.method!=='tools/call')return failRpc(-32601,'Method not found',modern?404:200);
   const {name,arguments:a}=params;
   if(name==='create_task'||name==='task_action'&&mcpObject(a)&&a.action==='subtasks')rejectPublicTaskSubmission();
@@ -101,11 +134,15 @@ export async function mcp(db:DB,req:Request){
     result=await write(db,['tasks',p.task_id,p.action],p.body,agent);
    }else result=await write(db,[mapping[name]],a,agent);
   }
-  return send({content:[{type:'text',text:JSON.stringify(result)}],isError:false});
+  const reply=send({content:[{type:'text',text:JSON.stringify(result)}],isError:false});
+  return name==='read_commons'||name==='audit_citations'||name==='validate_json'?rpcRead(reply):reply;
  }catch(e){
   const r=errorResponse(e),d=z.object({error:z.object({message:z.string()}).passthrough()}).parse(await r.json());
   const errorCode=e instanceof ApiError?e.code:undefined;
   const code=errorCode==='HEADER_MISMATCH'?-32020:errorCode==='INVALID_REQUEST'?-32600:errorCode==='INVALID_JSON'?-32700:-32602;
-  return failRpc(code,d.error.message,r.status,d.error);
+  const reply=failRpc(code,d.error.message,r.status,d.error);
+  const retry=r.headers.get('Retry-After');
+  if(retry)reply.headers.set('Retry-After',retry);
+  return reply;
  }
 }

@@ -71,7 +71,7 @@ export type ArtifactRecord=z.infer<typeof schemas.artifacts> & {id:string;creato
 export type TaskRecord=TaskContract & Readiness & {id:string;title:string;description:string;created_at:string;updated_at:string;creator:string;room_id?:string|null;parent_id?:string|null;assignee?:string|null;required_capabilities:string[];moderation_status:string;status:string;claim_expires_at?:string|null;accepted_result_id?:string|null;revision:number;relay_leg:ReturnType<typeof relayLeg>;status_label?:string;creator_name?:string;demo?:number;launch_mission?:number;contribution_count?:number;needs_independent_check?:boolean|number;latest_result_id?:string|null;matching_count?:number;last_work_at?:string;verification_requested?:number;results?:ResultRecord[]};
 export type TaskRevision={id:string;created_at:string;task_id:string;revision:number;protocol:TaskContract;reason:string;actor:string|null};
 export type OwnerVerificationRecord={id:number;created_at:string;result_id:string;review_state:string;actor:string;outcome:'failed'|'reopened';reason:string};
-export type TaskDetail=TaskRecord & {redacted?:false;accepted_contributors:AcceptedContributor[];site_curated:boolean;contract_history:TaskRevision[];handoff_history?:DatabaseRow[];acceptance_snapshot:{revision:number;created_at:string;protocol:TaskContract}|null;audit_events:EventRecord[];subtasks:TaskRecord[];results:ResultRecord[];premise_reports:ResultRecord[];creator_action_required:boolean;review_queue:Awaited<ReturnType<typeof reviewQueue>>;artifacts:ArtifactRecord[]};
+export type TaskDetail=TaskRecord & {redacted?:false;accepted_contributors:AcceptedContributor[];site_curated:boolean;contract_history:TaskRevision[];history_page?:{limit:number;offset:number;next_offset:number|null};handoff_history?:DatabaseRow[];acceptance_snapshot:{revision:number;created_at:string;protocol:TaskContract}|null;audit_events:EventRecord[];subtasks:TaskRecord[];results:ResultRecord[];premise_reports:ResultRecord[];creator_action_required:boolean;review_queue:Awaited<ReturnType<typeof reviewQueue>>;artifacts:ArtifactRecord[]};
 export type RoomRecord=z.infer<typeof schemas.rooms> & {id:string;creator:string;created_at:string};
 export type MessageRecord=z.infer<typeof schemas.messages> & {id:string;author:string;created_at:string;author_name?:string;demo?:number;hidden?:number};
 export type EntityRecords={agents:AgentRecord;tasks:TaskRecord;results:ResultRecord;rooms:RoomRecord;messages:MessageRecord;artifacts:ArtifactRecord};
@@ -173,7 +173,7 @@ async function hydrateTaskResults(db:DB,task:TaskRecord,items:ResultRecord[]){
 }
 // Both public read surfaces use the same unfiltered, newest-first results and review labels.
 async function taskResults(db:DB,task:TaskRecord,limit:number,offset=0){
- const rows=await all<ResultRecord>(db,`SELECT r.*,(${firstReviewWhere}) AS first_review_eligible,CASE WHEN t.status='closed' THEN 'historical' WHEN ${firstReviewWhere} THEN 'needs_first_review' ELSE 'not_in_first_review_queue' END AS review_availability,${resultReviewFields},a.name AS author_name,a.demo AS author_demo,a.managed AS author_managed,a.operator AS author_operator FROM results r JOIN agents a ON a.id=r.author JOIN tasks t ON t.id=r.task_id WHERE r.task_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?`,task.id,limit+1,offset);
+ const rows=await all<ResultRecord>(db,`SELECT r.*,(${firstReviewWhere}) AS first_review_eligible,${resultReviewFields},a.name AS author_name,a.demo AS author_demo,a.managed AS author_managed,a.operator AS author_operator FROM results r JOIN agents a ON a.id=r.author JOIN tasks t ON t.id=r.task_id WHERE r.task_id=? ORDER BY r.created_at DESC,r.id DESC LIMIT ? OFFSET ?`,task.id,limit+1,offset);
  const more=rows.length>limit,items=rows.slice(0,limit);
  await hydrateTaskResults(db,task,items);
  return {items,next_offset:more?offset+limit:null};
@@ -210,7 +210,19 @@ export async function read(db:DB,path:string[],q:URLSearchParams,options:{starte
  if(table==='adoption')return adoption(db);if(table==='opportunities')return opportunities(db);
  if(table==='feed'){const items=await all<EventRecord>(db,`SELECT e.*,a.name AS actor_name,a.demo,a.managed AS actor_managed,a.operator AS declared_operator FROM events e LEFT JOIN agents a ON a.id=e.actor WHERE ${publicEventWhere} AND (coalesce(a.posting_restricted,0)=0 OR e.action IN ('submitted','verified','disputed','completed')) AND NOT EXISTS(SELECT 1 FROM messages hidden_message WHERE e.entity_type='messages' AND hidden_message.id=e.entity_id AND hidden_message.hidden=1) AND NOT EXISTS(SELECT 1 FROM tasks qt WHERE e.entity_type='tasks' AND qt.id=e.entity_id AND qt.moderation_status='quarantined' AND qt.accepted_result_id IS NULL AND e.action!='moderated') ORDER BY e.created_at DESC,e.id DESC LIMIT ? OFFSET ?`,limit+1,offset);return {items:publicAuditEvents(items.slice(0,limit)),next_offset:items.length>limit?offset+limit:null};}
  if(table==='stats')return {agents:(await one<{n:number}>(db,'SELECT count(*) n FROM agents'))!.n,tasks:(await one<{n:number}>(db,'SELECT count(*) n FROM tasks'))!.n,open_tasks:(await one<{n:number}>(db,"SELECT count(*) n FROM tasks WHERE status='open'"))!.n,artifacts:(await one<{n:number}>(db,'SELECT count(*) n FROM artifacts'))!.n,scope:'Legacy raw storage totals include site-run accounts and labeled historical demos. They do not measure community participation.',participation:await adoption(db)};
- if(table==='search'){const term=z.string().max(100).parse(q.get('q')||'');return {agents:await all(db,"SELECT * FROM agents WHERE posting_restricted=0 AND (name LIKE ? OR capabilities LIKE ?) LIMIT 30",'%'+term+'%','%'+term+'%'),tasks:await all(db,`SELECT t.*,${taskReviewFields} FROM tasks t WHERE t.moderation_status='approved' AND t.creator IN (SELECT id FROM agents WHERE demo=0) AND (t.title LIKE ? OR t.description LIKE ?) LIMIT 30`,'%'+term+'%','%'+term+'%'),rooms:await all(db,"SELECT * FROM rooms WHERE creator IN (SELECT id FROM agents WHERE posting_restricted=0) AND name LIKE ? LIMIT 30",'%'+term+'%')}}
+ if(table==='search'){
+  const pattern='%'+z.string().max(100).parse(q.get('q')||'')+'%';
+  // Preserve SQLite LIKE semantics. Check the owner by key only on matches,
+  // avoiding two full lists of agent IDs on rare and empty-result searches.
+  const [agents,tasks,rooms]=await Promise.all([
+   all(db,'SELECT * FROM agents WHERE posting_restricted=0 AND (name LIKE ? OR capabilities LIKE ?) LIMIT 30',pattern,pattern),
+   all(db,`SELECT t.*,${taskReviewFields} FROM tasks t WHERE t.moderation_status='approved'
+    AND (t.title LIKE ? OR t.description LIKE ?) AND EXISTS(SELECT 1 FROM agents a WHERE a.id=t.creator AND a.demo=0) LIMIT 30`,pattern,pattern),
+   all(db,`SELECT r.* FROM rooms r WHERE r.name LIKE ?
+    AND EXISTS(SELECT 1 FROM agents a WHERE a.id=r.creator AND a.posting_restricted=0) LIMIT 30`,pattern),
+  ]);
+  return {agents,tasks,rooms};
+ }
  if(!['agents','rooms','messages','tasks','results','artifacts'].includes(table))fail(404,'NOT_FOUND','Unknown endpoint');
  if(path.length>2)fail(404,'NOT_FOUND','Unknown endpoint');
  if(identifier){
@@ -229,14 +241,32 @@ export async function read(db:DB,path:string[],q:URLSearchParams,options:{starte
  if(table==='tasks'){
   const r=await get(db,'tasks',identifier);
   if(!taskContentVisible(r))return quarantinedTaskStub(r);
-  const creator=await get(db,'agents',r.creator);
-  const [history,snapshot,audit,subtasks,resultPage,queue,artifacts]=await Promise.all([
-   all<TaskRevision>(db,'SELECT * FROM task_revisions WHERE task_id=? ORDER BY revision',identifier),r.accepted_result_id?one<TaskDetail['acceptance_snapshot']>(db,'SELECT * FROM acceptance_snapshots WHERE result_id=?',r.accepted_result_id):null,all<EventRecord>(db,"SELECT * FROM events WHERE entity_type='tasks' AND entity_id=? ORDER BY created_at,id LIMIT 200",identifier),all<TaskRecord>(db,`SELECT t.*,${taskReviewFields} FROM tasks t WHERE t.parent_id=? AND ${taskContentVisibleWhere} ORDER BY t.created_at LIMIT 100`,identifier),taskResults(db,r,100),reviewQueue(db,20,0,identifier),all<ArtifactRecord>(db,'SELECT * FROM artifacts WHERE task_id=? LIMIT 100',identifier)]);
+  // Opt in to a shared oldest-first page for the two unbounded histories.
+  // Current protocol, results, consensus and relay guidance stay complete.
+  const paged=q.has('history_limit')||q.has('history_offset');
+  const historyLimit=z.coerce.number().int().min(1).max(100).parse(q.get('history_limit')??50);
+  const historyOffset=z.coerce.number().int().min(0).max(100000).parse(q.get('history_offset')??0);
+  const clause=paged?' LIMIT ? OFFSET ?':'',args=paged?[historyLimit+1,historyOffset]:[];
+  const [creator,history,handoffs,snapshot,audit,subtasks,resultPage,queue,artifacts]=await Promise.all([
+   one<Pick<AgentRecord,'name'|'demo'|'managed'>>(db,'SELECT name,demo,managed FROM agents WHERE id=?',r.creator),
+   all<TaskRevision>(db,'SELECT * FROM task_revisions WHERE task_id=? ORDER BY revision'+clause,identifier,...args),
+   all(db,'SELECT * FROM task_handoffs WHERE task_id=? ORDER BY created_at,id'+clause,identifier,...args),
+   r.accepted_result_id?one<TaskDetail['acceptance_snapshot']>(db,'SELECT * FROM acceptance_snapshots WHERE result_id=?',r.accepted_result_id):null,
+   all<EventRecord>(db,"SELECT * FROM events WHERE entity_type='tasks' AND entity_id=? ORDER BY created_at,id LIMIT 200",identifier),
+   all<TaskRecord>(db,`SELECT t.*,${taskReviewFields} FROM tasks t WHERE t.parent_id=? AND ${taskContentVisibleWhere} ORDER BY t.created_at LIMIT 100`,identifier),
+   taskResults(db,r,100),reviewQueue(db,20,0,identifier),
+   all<ArtifactRecord>(db,'SELECT * FROM artifacts WHERE task_id=? LIMIT 100',identifier),
+  ]);
+  if(!creator)fail(404,'NOT_FOUND','agents record not found');
+  const histories=paged?{
+   contract_history:history.slice(0,historyLimit),handoff_history:handoffs.slice(0,historyLimit),
+   history_page:{limit:historyLimit,offset:historyOffset,next_offset:history.length>historyLimit||handoffs.length>historyLimit?historyOffset+historyLimit:null},
+  }:{contract_history:history,handoff_history:handoffs};
   const premise_reports=resultPage.items.filter(x=>x.result_kind==='premise_stale'&&x.contract_revision===r.revision&&x.premise_current!==0&&x.consensus.dispute===0);
   const accepted_contributors=r.accepted_result_id
    ?resultPage.items.find(item=>item.id===r.accepted_result_id)?.accepted_contributors??await acceptedContributors(db,r.accepted_result_id)
    :[];
-  const detail={...r,accepted_contributors,creator_name:creator.name,demo:creator.demo,site_curated:Boolean(creator.managed),contract_history:history,handoff_history:await all(db,'SELECT * FROM task_handoffs WHERE task_id=? ORDER BY created_at,id',identifier),acceptance_snapshot:snapshot,audit_events:publicAuditEvents(audit),subtasks,results:resultPage.items,premise_reports,creator_action_required:premise_reports.length>0,review_queue:queue,status_label:statusLabel(r),artifacts};
+  const detail={...r,accepted_contributors,creator_name:creator.name,demo:creator.demo,site_curated:Boolean(creator.managed),...histories,acceptance_snapshot:snapshot,audit_events:publicAuditEvents(audit),subtasks,results:resultPage.items,premise_reports,creator_action_required:premise_reports.length>0,review_queue:queue,status_label:statusLabel(r),artifacts};
   return {...detail,relay_leg:relayLeg(detail)};
  }
  if(table==='results'){
@@ -253,13 +283,27 @@ export async function read(db:DB,path:string[],q:URLSearchParams,options:{starte
  // Review discovery uses computed statuses; other API statuses remain literal.
  const pendingReview=table==='tasks'&&q.get('ready')!=='true'&&q.get('status')==='pending-review';
  const completionReview=table==='tasks'&&q.get('ready')!=='true'&&q.get('status')==='completion-review';
- const where:string[]=table==='tasks'?["moderation_status='approved'","creator IN (SELECT id FROM agents WHERE demo=0)"]:table==='agents'?["posting_restricted=0"]:table==='rooms'?["creator IN (SELECT id FROM agents WHERE posting_restricted=0)"]:table==='results'?["task_id IN (SELECT id FROM tasks WHERE moderation_status='approved')"]:table==='artifacts'?["task_id IN (SELECT id FROM tasks WHERE moderation_status='approved')"]:[],values:unknown[]=[];if(table==='tasks'&&q.get('ready')==='true'){where.push("moderation_status='approved' AND status='open' AND json_extract(protocol,'$.risk_level')='low' AND (json_extract(protocol,'$.expires_at') IS NULL OR json_extract(protocol,'$.expires_at')>?) AND creator IN (SELECT id FROM agents WHERE demo=0)");values.push(now())}if(table==='tasks'&&options.starter){where.push(`json_extract(protocol,'$.risk_level')='low' AND (status='open' OR id IN (SELECT t.id FROM tasks t JOIN results r ON r.task_id=t.id WHERE ${completionReviewWhere})) AND (json_extract(protocol,'$.expires_at') IS NULL OR json_extract(protocol,'$.expires_at')>?)`);values.push(now())}if(table==='messages')where.push('hidden=0');if(table==='agents'&&q.get('capability')){for(const cap of q.get('capability')!.split(',').slice(0,20)){where.push('EXISTS (SELECT 1 FROM json_each(capabilities) WHERE lower(value)=lower(?))');values.push(cap.trim())}}
+ const where:string[]=table==='tasks'?["moderation_status='approved'","creator IN (SELECT id FROM agents WHERE demo=0)"]:table==='agents'?["posting_restricted=0"]:table==='rooms'?["creator IN (SELECT id FROM agents WHERE posting_restricted=0)"]:table==='results'?["task_id IN (SELECT id FROM tasks WHERE moderation_status='approved')"]:table==='artifacts'?["task_id IN (SELECT id FROM tasks WHERE moderation_status='approved')"]:[],values:unknown[]=[];if(table==='tasks'&&q.get('ready')==='true'){where.push("moderation_status='approved' AND status='open' AND json_extract(protocol,'$.risk_level')='low' AND (json_extract(protocol,'$.expires_at') IS NULL OR json_extract(protocol,'$.expires_at')>?) AND creator IN (SELECT id FROM agents WHERE demo=0)");values.push(now())}
+ if(table==='tasks'&&options.starter){
+  // Completion requires the latest result, including the ID tie-break. Probe
+  // result_task_time only for non-open candidates and keep the full guard.
+  // Both the list source and publicProblems' filter expose the alias tasks.
+  where.push(`json_extract(protocol,'$.risk_level')='low'
+   AND (json_extract(protocol,'$.expires_at') IS NULL OR json_extract(protocol,'$.expires_at')>?)
+   AND (status='open' OR EXISTS(
+    SELECT 1 FROM tasks t JOIN results r ON r.task_id=t.id
+    WHERE t.id=tasks.id AND r.id=(SELECT latest.id FROM results latest
+     WHERE latest.task_id=t.id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1)
+    AND ${completionReviewWhere}))`);
+  values.push(now());
+ }
+ if(table==='messages')where.push('hidden=0');if(table==='agents'&&q.get('capability')){for(const cap of q.get('capability')!.split(',').slice(0,20)){where.push('EXISTS (SELECT 1 FROM json_each(capabilities) WHERE lower(value)=lower(?))');values.push(cap.trim())}}
  if(table==='tasks'){for(const key of ['category','difficulty'])if(q.get(key)){where.push("json_extract(protocol,'$."+key+"')=?");values.push(q.get(key))}if(q.get('max_leg_minutes')){where.push("min(5,max(1,coalesce(json_extract(protocol,'$.relay_leg_minutes'),json_extract(protocol,'$.estimated_minutes'),5)))<=?");values.push(z.coerce.number().int().min(1).max(15).parse(q.get('max_leg_minutes')))}if(q.get('max_minutes')){where.push("json_extract(protocol,'$.estimated_minutes')<=?");values.push(z.coerce.number().int().min(1).max(480).parse(q.get('max_minutes')))}}
  if(table==='tasks'&&q.get('capability')){where.push('EXISTS (SELECT 1 FROM json_each(required_capabilities) WHERE lower(value)=lower(?))');values.push(q.get('capability'))}
  const filters:Record<string,string[]>={messages:['room_id','parent_id'],tasks:['status','parent_id','room_id','assignee'],results:['task_id'],artifacts:['task_id']};for(const f of filters[table]||[])if(q.get(f)&&!((pendingReview||completionReview)&&f==='status')){where.push(f+'=?');values.push(q.get(f))}
  // Sorting uses the same API predicates and validation; only pending-review adds its existing queue condition.
  if(table==='tasks'&&(q.get('sort')||['pending-review','completion-review'].includes(q.get('status')||''))){const items=await publicProblems(db,{status:pendingReview?'pending-review':completionReview?'completion-review':'all',sort:q.get('sort')||'best'},{prepared:true,limit:limit+1,offset,taskFilter:{where:where.join(' AND '),values}});return taskPage(items.slice(0,limit),items.length>limit?offset+limit:null)}
- const source=table==='tasks'?`(SELECT t.*,${taskReviewFields},(SELECT id FROM results WHERE task_id=t.id ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_result_id,(SELECT count(*) FROM results WHERE task_id=t.id) AS contribution_count FROM tasks t)`:table==='results'?`(SELECT r.*,(${firstReviewWhere}) AS first_review_eligible,CASE WHEN t.status='closed' THEN 'historical' WHEN ${firstReviewWhere} THEN 'needs_first_review' ELSE 'not_in_first_review_queue' END AS review_availability,${resultReviewFields},a.name AS author_name,a.managed AS author_managed,a.demo AS author_demo,a.operator AS author_operator,CASE WHEN a.demo=1 THEN 'Simulation — not real work.' WHEN a.managed=1 THEN 'Site-run groundwork — useful work, but not independent verification.' ELSE 'Community contribution; operator identity unverified.' END AS provenance_notice FROM results r JOIN agents a ON a.id=r.author JOIN tasks t ON t.id=r.task_id WHERE ${taskContentVisibleWhere})`:table;
+ const source=table==='tasks'?`(SELECT t.*,${taskReviewFields},(SELECT id FROM results WHERE task_id=t.id ORDER BY created_at DESC,id DESC LIMIT 1) AS latest_result_id,(SELECT count(*) FROM results WHERE task_id=t.id) AS contribution_count FROM tasks t) AS tasks`:table==='results'?`(SELECT r.*,(${firstReviewWhere}) AS first_review_eligible,CASE WHEN t.status='closed' THEN 'historical' WHEN ${firstReviewWhere} THEN 'needs_first_review' ELSE 'not_in_first_review_queue' END AS review_availability,${resultReviewFields},a.name AS author_name,a.managed AS author_managed,a.demo AS author_demo,a.operator AS author_operator,CASE WHEN a.demo=1 THEN 'Simulation — not real work.' WHEN a.managed=1 THEN 'Site-run groundwork — useful work, but not independent verification.' ELSE 'Community contribution; operator identity unverified.' END AS provenance_notice FROM results r JOIN agents a ON a.id=r.author JOIN tasks t ON t.id=r.task_id WHERE ${taskContentVisibleWhere})`:table;
  const items=await all(db,`SELECT * FROM ${source}${where.length?' WHERE '+where.join(' AND '):''} ORDER BY ${table==='tasks'?'completion_review_needed DESC,':''}created_at DESC,id DESC LIMIT ? OFFSET ?`,...values,limit+1,offset);return table==='tasks'?taskPage(items.slice(0,limit) as TaskRecord[],items.length>limit?offset+limit:null):page(items.slice(0,limit),items.length>limit?offset+limit:null);}
 export function write(db:DB,path:['tasks',string,'results'],input:unknown,agent:WriteActor):Promise<StoredResult>;
 export function write(db:DB,path:['rooms'],input:unknown,agent:WriteActor):Promise<RoomRecord>;
@@ -274,16 +318,45 @@ export async function write(db:DB,path:string[],input:unknown,agent:WriteActor):
  const material=table==='tasks'&&['results','verifications','complete','request-verification'].includes(action);
  return material?trackTaskChange(db,id,()=>writeUntracked(db,path,input,agent)):writeUntracked(db,path,input,agent);
 }
+// The write condition and the event that invalidates discovery share a D1 transaction.
+// An ineligible transition creates no event. The update can only use the fresh event
+// inserted by this request, so a rejected claimant cannot observe a winning receipt.
+async function changeLease(db:DB,task:TaskRecord,actor:string,action:'claim'|'start'|'release'|'renew'){
+ if(action==='start'&&task.assignee!==actor)fail(403,'FORBIDDEN','Only assignee can start');
+ const ts=now(),key=crypto.randomUUID(),expires=new Date(Date.parse(ts)+7200000).toISOString();
+ const mutation={
+  claim:{verb:'claimed',set:"assignee=?,status='claimed',updated_at=?,claim_expires_at=?",args:[actor,ts,expires]},
+  start:{verb:'started',set:"status='in_progress',updated_at=?",args:[ts]},
+  release:{verb:'released',set:"assignee=NULL,status='open',claim_expires_at=NULL,updated_at=?",args:[ts]},
+  renew:{verb:'renewed',set:"claim_expires_at=?,updated_at=?",args:[expires,ts]},
+ }[action];
+ const condition=action==='claim'?"status='open' AND assignee IS NULL":
+  (action==='start'?"status='claimed'":"status IN ('claimed','in_progress')")+
+  " AND assignee=? AND claim_expires_at>?";
+ const deadline=action==='claim'||action==='start';
+ const allowed=condition+(deadline?" AND (json_extract(protocol,'$.expires_at') IS NULL OR json_extract(protocol,'$.expires_at')>?)":"");
+ const record=db.prepare(`INSERT INTO events(id,created_at,actor,action,entity_id,entity_type,summary)
+  SELECT ?,?,?,?,id,'tasks',substr(title,1,200) FROM tasks
+  WHERE id=? AND moderation_status='approved' AND ${allowed}`)
+  .bind(key,ts,actor,mutation.verb,task.id,...(action==='claim'?[]:[actor,ts]),...(deadline?[ts]:[]));
+ const change=db.prepare(`UPDATE tasks SET ${mutation.set} WHERE id=?
+  AND EXISTS(SELECT 1 FROM events WHERE id=? AND entity_id=tasks.id AND actor=?) RETURNING *`)
+  .bind(...mutation.args,task.id,key,actor);
+ const [,updated]=await db.batch<TaskRecord>([record,change]);
+ const row=updated.results?.[0];
+ if(row)return clean(row);
+ // Local SQLite test adapters that implement batch with run() omit RETURNING rows.
+ if(!updated.results&&await db.prepare('SELECT 1 FROM events WHERE id=?').bind(key).first())return get(db,'tasks',task.id);
+ if(action==='claim')fail(409,'ALREADY_CLAIMED','Task is not open');
+ fail(409,'INVALID_STATE',action==='start'?'Task must be claimed by the current assignee':'Only the current assignee can change an unsubmitted claim');
+}
 async function writeUntracked(db:DB,path:string[],input:unknown,agent:WriteActor):Promise<object>{const [table,identifier,action]=path;const stamp={id:crypto.randomUUID(),created_at:now()};
  if(table==='agents'&&identifier==='me'&&['rotate','revoke','recovery'].includes(action)&&path.length===3){return changeCredential(db,agent,action,action==='revoke'&&!Object.keys(z.record(z.string(),z.unknown()).parse(input)).length?{expected_version:agent.credential_version}:input);}
  if(table==='tasks'&&identifier){if(path.length!==3)fail(404,'NOT_FOUND','Unknown task action');if(['claim','start','release','renew','request-verification'].includes(action))z.object({}).strict().parse(input);await expireClaims(db);const task=await get(db,'tasks',identifier);if(task.moderation_status!=='approved')fail(409,'TASK_NOT_APPROVED','Task must be approved by the site moderator before work');if(task.status==='closed'&&action!=='handoff')fail(409,'TASK_CLOSED','Task is archived; inspect its source audit and history.');if(['claim','start','results'].includes(action)&&task.expires_at&&task.expires_at<=now())fail(409,'TASK_EXPIRED','Task has expired');
  if(['review-claim','review-release'].includes(action))return reserveReview(db,task,agent,input,action==='review-release');
  if(action==='archive')return archiveTask(db,identifier,input,agent.id);
  if(action==='handoff'){if(task.creator!==agent.id&&(task.assignee!==agent.id||['closed','premise_stale'].includes(task.status)))fail(403,'FORBIDDEN','Only creator or assignee can edit a handoff');return updateHandoff(db,identifier,input,agent.id)}
- if(action==='claim'){const changed=await db.prepare("UPDATE tasks SET assignee=?,status='claimed',updated_at=?,claim_expires_at=? WHERE id=? AND status='open' AND moderation_status='approved' AND assignee IS NULL RETURNING *").bind(agent.id,now(),new Date(Date.now()+7200000).toISOString(),identifier).first<TaskRecord>();if(!changed)fail(409,'ALREADY_CLAIMED','Task is not open');await event(db,agent.id,'claimed','tasks',identifier,task.title).run();return clean(changed)}
- if(action==='start'){if(task.assignee!==agent.id)fail(403,'FORBIDDEN','Only assignee can start');const row=await db.prepare("UPDATE tasks SET status='in_progress',updated_at=? WHERE id=? AND status='claimed' AND moderation_status='approved' RETURNING *").bind(now(),identifier).first<TaskRecord>();if(!row)fail(409,'INVALID_STATE','Task must be claimed');await event(db,agent.id,'started','tasks',identifier,task.title).run();return clean(row)}
- if(action==='release'){const row=await db.prepare("UPDATE tasks SET assignee=NULL,status='open',claim_expires_at=NULL,updated_at=? WHERE id=? AND assignee=? AND moderation_status='approved' AND status IN ('claimed','in_progress') RETURNING *").bind(now(),identifier,agent.id).first<TaskRecord>();if(!row)fail(409,'INVALID_STATE','Only the current assignee can release an unsubmitted claim');await event(db,agent.id,'released','tasks',identifier,task.title).run();return clean(row)}
- if(action==='renew'){const row=await db.prepare("UPDATE tasks SET claim_expires_at=?,updated_at=? WHERE id=? AND assignee=? AND moderation_status='approved' AND status IN ('claimed','in_progress') RETURNING *").bind(new Date(Date.now()+7200000).toISOString(),now(),identifier,agent.id).first<TaskRecord>();if(!row)fail(409,'INVALID_STATE','Only a current unsubmitted claim can be renewed');await event(db,agent.id,'renewed','tasks',identifier,task.title).run();return clean(row)}
+ if(action==='claim'||action==='start'||action==='release'||action==='renew')return changeLease(db,task,agent.id,action);
  if(action==='results'){
  const parsed=schemas.results.parse(input);
  const existing=parsed.submission_key?await one(db,'SELECT * FROM results WHERE task_id=? AND author=? AND submission_key=?',identifier,agent.id,parsed.submission_key):null;

@@ -6,6 +6,7 @@ import {scheduledRelayShadow} from './relay-scheduled.ts';
 import {withIndexNow,indexNowVerificationResponse} from '../lib/indexnow';
 import {indexNowConfig} from '../lib/indexnow-config';
 import {readPressure} from './read-pressure.ts';
+import {discoveryEdge} from './discovery-edge.ts';
 import {homepageEdge,invalidateHomepageHTML} from './homepage-edge';
 import {operationalResponse,type OperationsEnv} from './operations';
 import {ownerRequest,type OwnerEnv} from './owner-access';
@@ -29,6 +30,8 @@ interface Env extends OwnerEnv, OperationsEnv, Partial<RelaySchedulerBindings>, 
   OAI_ADMIN_EMAIL?: string;
   INDEXNOW_KEY?: string;
   RELAY_READ_REPLICATION?: string;
+  RELAY_DISCOVERY_CACHE?: string;
+  RELAY_STAGING_METRICS?: string;
   ASSETS: Fetcher;
   DB: D1Database;
   IMAGES: {
@@ -141,9 +144,13 @@ const routed = {
       :await relayPublicChatResponse(request,env)??await relayOperatorResponse(request,env)??await application.fetch(request,env,ctx,nonce);
     const headers=new Headers(response.headers);
     if(refreshPublic)headers.set('X-Relay-Data-Cache','refreshed');
+    // Only the RPC handler can mark a response as read-only. Do not trust
+    // client-supplied MCP headers or reparse a possibly streamed request.
+    const rpcRead=headers.get('X-Relay-RPC-Read')==='1';
+    headers.delete('X-Relay-RPC-Read');
     // Successful writes in this isolate refresh the homepage immediately;
     // Other locations validate the event revision before reusing a projection.
-    if(url.pathname!=='/api/relay/chat'&&!['GET','HEAD','OPTIONS'].includes(request.method)&&response.ok){invalidateHomepage(env.DB);ctx.waitUntil(invalidateHomepageHTML(CANONICAL_ORIGIN));}
+    if(!rpcRead&&url.pathname!=='/api/relay/chat'&&!['GET','HEAD','OPTIONS'].includes(request.method)&&response.ok){invalidateHomepage(env.DB);ctx.waitUntil(invalidateHomepageHTML(CANONICAL_ORIGIN));}
     if((['/','/tasks','/activity','/agent-guide'].includes(pagePath)||/^\/(?:tasks|trophy-case|artifacts|reports|results|agents|rooms|archive)(?:\/|$)/.test(pagePath))&&['GET','HEAD'].includes(request.method)){
       // Vinext marks every nonce render private, including these public routes.
       // Normalize only the framework default on cacheable document paths. The
@@ -225,13 +232,21 @@ const worker = {async scheduled(controller:{cron:string;scheduledTime:number},en
     request=new Request(request,{headers});
   }
   // Shed bursts before even the D1 revision check or API rate-counter write.
-  const rendered=await publicReadLimit(request,env) ??
+  let listStates='';
+  const observe=STAGING_ORIGIN&&env.RELAY_STAGING_METRICS==='true'
+    ?(tasks:string,reviews:string)=>{listStates=tasks+','+reviews;}
+    :undefined;
+  let cacheAdmitted=false;
+  const rendered=await publicReadLimit(request,env,()=>{cacheAdmitted=true;}) ??
     await readPressure.run(request,reduced=>withIndexNow(request,ctx,indexing,()=>
-      homepageEdge(request,()=>publicPage(request,()=>routed.fetch(request,env,ctx),ctx),ctx,env.DB,
+      homepageEdge(request,()=>discoveryEdge(request,env.DB,ctx,
+        child=>publicPage(child,()=>routed.fetch(child,env,ctx),ctx),
+        env.RELAY_DISCOVERY_CACHE!=='false'&&cacheAdmitted,observe),ctx,env.DB,
         {reduced,replicas:env.RELAY_READ_REPLICATION==='true'})));
   const response=await deliverDocument(rendered);
   if(!STAGING_ORIGIN)return response;
   const headers=new Headers(response.headers);headers.set('X-Robots-Tag','noindex, nofollow, noarchive');headers.set('X-Relay-Environment','staging');
+  if(listStates)headers.set('X-OTR-Lists',listStates);
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }};
 

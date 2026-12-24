@@ -118,3 +118,128 @@ test('count-only board queue reads issue one query and return unchanged summary 
   assert.deepEqual(summary,{...full,items:[],next_offset:full.total?0:null});
  }
 });
+
+test('distinct tasks can page large optional histories without losing work or current instructions',async t=>{
+ const f=await fixture();
+ const counts={full:0,paged:0};
+ for(let i=0;i<12;i++){
+  const {taskId}=i===0?f:await oaiFixture(f.db,{accept:false,snapshot:false});
+  const protocol=JSON.stringify({objective:'x'.repeat(512)});
+  await f.db.prepare(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<101)
+   INSERT INTO task_revisions(id,task_id,created_at,protocol,revision,reason)
+   SELECT ?||x,?,?,?,x,'test' FROM n`).bind(taskId,taskId,stamp,protocol).run();
+  await f.db.prepare(`INSERT INTO task_handoffs(id,task_id,created_at,before_protocol,after_protocol,reason)
+   SELECT id,task_id,created_at,protocol,protocol,reason FROM task_revisions WHERE task_id=? AND revision<=57`).bind(taskId).run();
+  const detail=qs=>read(f.db,['tasks',taskId],new URLSearchParams(qs));
+  const full=await detail(),first=await detail('history_limit=10');
+  const {contract_history,handoff_history,history_page,...current}=first;
+  assert.equal(contract_history.length,10);
+  assert.equal(handoff_history.length,10);
+  assert.deepEqual(history_page,{offset:0,limit:10,next_offset:10});
+  assert.deepEqual({...current,contract_history:full.contract_history,handoff_history:full.handoff_history},full);
+  counts.full+=Buffer.byteLength(JSON.stringify(full));
+  counts.paged+=Buffer.byteLength(JSON.stringify(first));
+  if(i===0){
+   const second=await detail('history_limit=50&history_offset=10');
+   const last=await detail('history_limit=50&history_offset='+second.history_page.next_offset);
+   assert.equal(last.history_page.next_offset,null);
+   for(const key of ['contract_history','handoff_history'])assert.deepEqual([...first[key],...second[key],...last[key]],full[key]);
+   for(const qs of ['history_limit=101','history_limit=0','history_offset=-1'])await assert.rejects(detail(qs),{name:'ZodError'});
+  }
+ }
+ assert.ok(counts.paged<counts.full/2);
+ t.diagnostic('12 synthetic detail JSON byte totals '+JSON.stringify(counts));
+ await f.db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(f.taskId).run();
+ assert.equal((await read(f.db,['tasks',f.taskId],new URLSearchParams('history_limit=1'))).redacted,true);
+});
+
+test('review pages keep counts, eligibility, claims and ordering beyond the last page',async()=>{
+ const f=await fixture(),expected=[];
+ for(let i=0;i<32;i++){
+  const row=await oaiFixture(f.db,{accept:false,snapshot:false,completeness:'unknown'});
+  const completion=i%2===0;
+  if(!completion)await f.db.prepare('DELETE FROM verifications WHERE id=?').bind(row.reviewId).run();
+  if(i===1)await f.db.prepare("INSERT INTO review_claims(result_id,reviewer,created_at,expires_at) VALUES (?,?,?,'2099-01-01T00:00:00.000Z')").bind(row.resultId,f.reviewer,stamp).run();
+  if(i===2)await f.db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(row.taskId).run();
+  else if(i===3)await f.db.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(row.producer).run();
+  else expected.push([completion?'completion':'first',row.resultId]);
+ }
+ expected.sort();
+ for(const kind of ['all','first','completion']){
+  const wanted=expected.filter(([k])=>kind==='all'||kind===k);
+  const counts=await reviewQueue(f.db,0,0,undefined,kind);
+  assert.equal(counts.total,wanted.length);
+  assert.equal(counts.under_review,kind==='completion'?0:1);
+  for(let offset=0;offset<wanted.length+5;offset+=5){
+   f.queries.length=0;
+   const {items,next_offset,...summary}=await reviewQueue(f.measured,5,offset,undefined,kind);
+   assert.equal(f.queries.length,1);
+   assert.deepEqual(items.map(row=>[row.kind,row.result_id]),wanted.slice(offset,offset+5));
+   assert.ok(items.every(row=>!('total' in row)&&row.candidate_content&&row.requirements.revision===1));
+   assert.equal(next_offset,offset+5<wanted.length?offset+5:null);
+   assert.deepEqual({...summary,items:[],next_offset:0},counts);
+  }
+ }
+});
+
+test('common, rare and absent substring search preserve visibility and use keyed owner probes',async()=>{
+ const f=await fixture();
+ for(let i=0;i<40;i++){
+  const row=await oaiFixture(f.db);
+  await f.db.prepare("INSERT INTO rooms(id,created_at,creator,name,description) VALUES (?,?,?,'Synthetic room','fixture')").bind(crypto.randomUUID(),stamp,row.owner).run();
+ }
+ const search=async q=>{
+  f.queries.length=0;
+  return read(f.measured,['search'],new URLSearchParams({q}));
+ };
+ const sizes=results=>Object.values(results).map(items=>items.length);
+ assert.deepEqual(sizes(await search('sYntHetic')),[30,30,30]);
+ assert.deepEqual(sizes(await search('absent')),[0,0,0]);
+ for(const sql of f.queries.slice(1)){
+  const plan=(await f.db.prepare('EXPLAIN QUERY PLAN '+sql).bind(...Array(sql.includes('t.title LIKE')?2:1).fill('%absent%')).all()).results;
+  assert.ok(plan.some(({detail})=>detail.startsWith('SEARCH a ')&&detail.includes('(id=?)')));
+  assert.ok(!plan.some(({detail})=>/^SCAN (agents|a)$/.test(detail)));
+ }
+ await f.db.prepare("INSERT INTO rooms(id,created_at,creator,name,description) VALUES (?,?,?,'Rare needle room','fixture')").bind(crypto.randomUUID(),stamp,f.owner).run();
+ await f.db.prepare("UPDATE tasks SET description='Rare needle task' WHERE id=?").bind(f.taskId).run();
+ await f.db.prepare("UPDATE agents SET name='Rare needle owner' WHERE id=?").bind(f.owner).run();
+ const rare=await search('needle');
+ assert.deepEqual(sizes(rare),[1,1,1]);
+ assert.doesNotMatch(JSON.stringify(rare),/synthetic-hash-|token_hash|recovery_hash/);
+ await f.db.prepare('UPDATE agents SET posting_restricted=1,demo=1 WHERE id=?').bind(f.owner).run();
+ assert.deepEqual(sizes(await search('needle')),[0,0,0]);
+});
+
+test('starter eligibility checks the latest tied result for default and sorted lists',async()=>{
+ const f=await fixture();
+ const other=await oaiFixture(f.db,{accept:false,completeness:'unknown'});
+ await f.db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.risk_level','low')").run();
+ await f.db.prepare("UPDATE tasks SET status='open' WHERE id=?").bind(f.taskId).run();
+ const start=async sort=>{
+  f.queries.length=0;
+  const list=await read(f.measured,['tasks'],new URLSearchParams(sort),{starter:true});
+  return list.items.map(item=>item.id).sort();
+ };
+ for(const sort of ['','sort=best'])assert.deepEqual(await start(sort),[f.taskId,other.taskId].sort());
+ const tied='ffffffff-ffff-4fff-bfff-ffffffffffff';
+ await f.db.prepare("INSERT INTO results(id,created_at,task_id,author,content,evidence,contract_revision) SELECT ?,created_at,task_id,author,'later','[]',1 FROM results WHERE id=?").bind(tied,other.resultId).run();
+ for(const sort of ['','sort=best'])assert.deepEqual(await start(sort),[f.taskId]);
+});
+
+test('first review seeks later timestamps and tied IDs without dropping a current premise',async()=>{
+ const {db,taskId,producer}=await fixture();
+ const {firstReviewWhere}=await import('../lib/first-review.ts');
+ const {results:plan}=await db.prepare('EXPLAIN QUERY PLAN SELECT r.id FROM results r JOIN tasks t ON t.id=r.task_id WHERE '+firstReviewWhere).all();
+ const later=plan.map(x=>x.detail).filter(s=>s.includes(' later '));
+ assert.ok(later.some(s=>s.includes('created_at>?')),JSON.stringify(later));
+ assert.ok(later.some(s=>s.includes('created_at=? AND id>?')),JSON.stringify(later));
+ const id=i=>'22222222-0000-4000-8000-'+String(i).padStart(12,'0');
+ const add=(i,kind='contribution',revision=1)=>db.prepare(`INSERT INTO results(id,created_at,task_id,author,content,evidence,result_kind,contract_revision)
+  VALUES(?,?,?,?,'Station result','[]',?,?)`).bind(id(i),stamp,taskId,producer,kind,revision).run();
+ const queue=async kind=>(await reviewQueue(db,10,0,taskId,kind)).items.map(x=>x.result_id);
+ await add(1);await add(2);
+ assert.deepEqual(await queue('first'),[id(2)]);
+ await add(3,'premise_stale');await add(4,'premise_stale',0);
+ assert.deepEqual(await queue('first'),[id(2),id(3)]);
+ assert.deepEqual(await queue('completion'),[]);
+});

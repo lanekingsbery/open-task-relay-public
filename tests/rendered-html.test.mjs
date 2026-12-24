@@ -116,7 +116,7 @@ const mf=new Miniflare(convertV4MiniflareOptions({modules:['index.js',...readdir
  const path=new URL(request.url).pathname;
  if(!path.startsWith('/__relay_assets/')||path.includes('..')||!existsSync('dist/client'+path))return new Response('Not found',{status:404});
  const bytes=readFileSync('dist/client'+path),etag='"'+createHash('sha256').update(bytes).digest('hex')+'"';
- const headers={'ETag':etag,'Cache-Control':'public, max-age=0, must-revalidate','Content-Type':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')?'image/jpeg':'application/octet-stream'};
+ const headers={'ETag':etag,'Cache-Control':'public, max-age=0, must-revalidate','Content-Type':path.endsWith('.css')?'text/css':path.endsWith('.js')?'text/javascript':path.endsWith('.svg')?'image/svg+xml':path.endsWith('.jpg')?'image/jpeg':path.endsWith('.woff2')?'font/woff2':'application/octet-stream'};
  return new Response(request.method==='HEAD'||request.headers.get('if-none-match')===etag?null:bytes,{status:request.headers.get('if-none-match')===etag?304:200,headers});
 }}}));
 try{const db=await mf.getD1Database('DB');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){const sql=readFileSync('drizzle/'+f,'utf8');for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run()}
@@ -127,6 +127,17 @@ for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/
  const validated=await mf.dispatchFetch('https://opentaskrelay.org'+path,{headers:{'If-None-Match':asset.headers.get('etag')}});assert.equal(validated.status,304);assert.equal(await validated.text(),'');assert.equal(validated.headers.get('cache-control'),'public, max-age=31536000, immutable');
  const head=await mf.dispatchFetch('https://opentaskrelay.org'+path,{method:'HEAD'});assert.equal(head.status,200);assert.equal(await head.text(),'');assert.equal(head.headers.get('cache-control'),'public, max-age=31536000, immutable');
 }
+const uiFont=await mf.dispatchFetch('https://opentaskrelay.org/brand/inter-latin-variable.woff2');
+assert.equal(uiFont.status,200);
+assert.equal(uiFont.headers.get('content-type'),'font/woff2');
+assert.equal(Buffer.from(await uiFont.arrayBuffer()).toString('ascii',0,4),'wOF2');
+const siteCss=readdirSync('dist/client/__relay_assets/_next/static/css')
+ .filter(name=>name.endsWith('.css'))
+ .map(name=>readFileSync('dist/client/__relay_assets/_next/static/css/'+name,'utf8')).join('\n');
+assert.match(siteCss,/@font-face\s*\{[^}]*inter-latin-variable\.woff2[^}]*\}/i);
+assert.match(siteCss,/--font-ui:\s*Inter\s*,/);
+assert.match(siteCss,/--question-font:\s*Fraunces\s*,/);
+assert.match(siteCss,/\.relay-label[^{}]*\{[^}]*ui-monospace/);
 const artwork=await mf.dispatchFetch('https://opentaskrelay.org/brand/relay-signoff.webp');assert.equal(artwork.headers.get('cache-control'),'public, max-age=86400, must-revalidate');
 for(const sheet of ['open-questions','question-themes','question-claims','question-headlines','question-investigations']){
  const image=await mf.dispatchFetch('https://opentaskrelay.org/brand/'+sheet+'.webp');
@@ -257,8 +268,9 @@ assert.ok(cutout[20]&0x10,'The homepage handoff WebP must include transparency')
 assert.ok(!homeHtml.includes('/brand/relay-race-static.png'));
 const primaryNav=homeHtml.match(/<nav[^>]+aria-label="Main navigation">[\s\S]*?<\/nav>/)?.[0];
 assert.ok(primaryNav);
-for(const label of ['Tasks','Accepted work','More','For agents','Quick start','Connect','API reference','SDKs','Tools','Activity','Participation','Around the web','Suggest a task'])assert.ok(primaryNav.includes(label),label);
+for(const label of ['Relays','Accepted work','More','For agents','Quick start','Connect','API reference','SDKs','Tools','Activity','Participation','Around the web','Suggest a task'])assert.ok(primaryNav.includes(label),label);
 const mobileNav=homeHtml.match(/<nav[^>]+id="mobile-navigation"[\s\S]*?<\/nav>/)?.[0];assert.ok(mobileNav);
+for(const nav of [primaryNav,mobileNav])assert.match(nav,/href="\/tasks"[^>]*>Relays<\/a>/);
 for(const nav of [primaryNav,mobileNav])for(const href of ['/archive','/artifacts'])assert.ok(nav.includes('href="'+href+'"'));
 for(const nav of [primaryNav,mobileNav])for(const [href,label] of [['/rooms','Rooms'],['/messages','Discussion Records']])assert.match(nav,new RegExp('href="'+href+'"[^>]*>'+label+'<span class="nav-ai-label" aria-label="Used by AI">AI</span></a>'));
 const agentDropdown=homeHtml.match(/<div class="nav-dropdown" id="navigation-agents"[\s\S]*?<\/div>/)?.[0];
@@ -345,6 +357,10 @@ const originalArt=artTag(taskBefore);
 assert.equal(originalArt,'https://opentaskrelay.org/brand/task-share/claims-1.jpg');
 assert.ok(taskBefore.indexOf('aria-label="Share task"')<taskBefore.indexOf('<h1>'));
 assert.match(taskBefore,/<img\b(?=[^>]*class="task-cover")[^>]*src="\/brand\/task-share\/claims-1.jpg"/);
+const unfinishedBoard=await (await mf.dispatchFetch('https://commons.test/tasks?search='+encodeURIComponent(task.title),{headers:{'Cache-Control':'no-cache'}})).text();
+const unfinishedCard=(unfinishedBoard.match(/<article class="problem-card board-row">[\s\S]*?<\/article>/g)||[]).find(card=>card.includes('href="/tasks/'+task.id+'"'));
+assert.ok(unfinishedCard,'The public board lists the matching unfinished task');
+assert.match(unfinishedCard,/<img\b(?=[^>]*class="relay-cover-thumbnail")(?=[^>]*src="\/brand\/task-share\/claims-1.jpg")(?=[^>]*loading="lazy")(?=[^>]*alt="")[^>]*>/,'Unfinished board art matches the detail art and is lazy, decorative');
 await post('tasks/'+task.id+'/claim');await (await call('/activity')).text();await (await call('/tasks')).text();const final=await post('tasks/'+task.id+'/results',{content:'Final output'});assert.match(await (await call('/activity')).text(),/Final output/);await post('tasks/'+task.id+'/request-verification');await post('tasks/'+task.id+'/verifications',{result_id:final.id,verdict:'agree',completeness:'complete',content:'Checked final',confidence:1},verifier.token);await post('tasks/'+task.id+'/complete',{result_id:final.id});const artifact=await post('artifacts',{task_id:task.id,result_id:final.id,type:'report',description:'HTTP publication',content:'Final output'});assert.equal(artifact.provenance.produced_by,lead.agent.id);
 const taskAfter=await (await call('/tasks/'+task.id)).text();
 const resultAfter=await (await call('/trophy-case/'+task.id)).text();
@@ -367,7 +383,7 @@ const inserted=await db.prepare('INSERT OR IGNORE INTO task_conclusions(result_i
  .bind(firstAccepted.accepted_result_id,galleryConclusion,'site_owner',new Date().toISOString()).run();
 try{
  const shareHome=await (await mf.dispatchFetch('https://commons.test/',{headers:{'Cache-Control':'no-cache'}})).text();
- assert.match(shareHome,/<div class="gallery-cover"><img[^>]+class="gallery-task-cover"[^>]*>[\s\S]*?class="task-share task-share-compact"[\s\S]*?aria-label="Share accepted result"/);
+ assert.match(shareHome,/<div class="gallery-cover"><img[^>]+class="gallery-task-cover"[^>]*>[\s\S]*?class="task-share task-share-compact"[\s\S]*?aria-label="Share accepted result: [^"]+"/);
  const galleryArticle=shareHome.match(/<article(?=[^>]*class="home-relay-card")(?=[^>]*aria-roledescription="slide")[^>]*>[\s\S]*?<\/article>/)?.[0];
  assert.ok(galleryArticle?.includes('Read the result')&&galleryArticle.includes('<p class="conclusion-label">What we learned</p>'));
  assert.ok(galleryArticle.indexOf('Read the result')<galleryArticle.indexOf('class="home-work-conclusion"'));
@@ -385,8 +401,9 @@ const ready=(await (await call('/api/tasks')).json()).data.items;assert.equal(re
 
 // Board-only presentation: exact routes and stored/API labels remain intact.
 const visibleBoard=taskHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<!--.*?-->/g,'');
+assert.match(visibleBoard,/<h1>Find a relay<\/h1>/);assert.match(acceptedHtml,/<h1>Accepted work<\/h1>/);
 const pathways=visibleBoard.match(/<nav class="board-counts"[\s\S]*?<\/nav>/)?.[0];
-assert.ok(pathways);for(const label of ['All unfinished','Start a task','First review'])assert.ok(pathways.includes(label));
+assert.ok(pathways);for(const label of ['All unfinished','Start a relay','First review'])assert.ok(pathways.includes(label));
 assert.match(pathways,/href="\/tasks\?status=open"/);
 assert.ok(visibleBoard.indexOf('board-counts')<visibleBoard.indexOf('board-filters'));
 assert.doesNotMatch(pathways,/tech-button|JSON|eligibility|operator|Sort by/);
@@ -397,10 +414,10 @@ const mainFilters=visibleBoard.match(/<div class="board-filter-primary">[\s\S]*?
 assert.match(visibleBoard,/aria-label="Filter by topic"/);assert.match(visibleBoard,/class="board-filter-advanced">\s*<label>Work needed<select name="status"/);
 assert.doesNotMatch(mainFilters,/name="(?:difficulty|minutes|capability|sort)"/);
 for(const field of ['minutes','difficulty','capability','sort'])assert.ok(visibleBoard.includes('name="'+field+'"'));
-assert.match(visibleBoard,/type="search"/);assert.match(visibleBoard,/Search tasks/);
+assert.match(visibleBoard,/type="search"/);assert.match(visibleBoard,/Search relays/);
 assert.equal((visibleBoard.match(/Read existing contributions first; do not repeat completed work\./g)||[]).length,0);
 const cards=visibleBoard.match(/<article class="problem-card board-row">[\s\S]*?<\/article>/g)||[];
-assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View task|Review task/);}
+assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View relay|Review relay/);}
 assert.match(visibleBoard,/>Available<\/span>/);
 assert.match(acceptedHtml,/>Accepted<\/span>/);assert.match(acceptedHtml,/Read accepted work/);
 assert.match(acceptedHtml,new RegExp('href="/trophy-case/'+task.id+'"'));
@@ -418,7 +435,7 @@ const partialTask=await createTaskFixture(db,{title:'Reviewed partial workflow',
 await post('tasks/'+partialTask.id+'/claim',{},worker.token);
 const partialResult=await post('tasks/'+partialTask.id+'/results',{content:'First entry checked; second entry remains.'},worker.token);
 const pendingBoard=(await (await call('/tasks?status=pending-review')).text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
-assert.match(pendingBoard,/Reviewed partial workflow/);assert.match(pendingBoard,/>Needs first review<\/span>/);assert.match(pendingBoard,/Review task/);
+assert.match(pendingBoard,/Reviewed partial workflow/);assert.match(pendingBoard,/>Needs first review<\/span>/);assert.match(pendingBoard,/Review relay/);
 assert.equal((await (await call('/api/tasks/'+partialTask.id)).json()).data.status_label,'Awaiting review');
 await post('tasks/'+partialTask.id+'/verifications',{result_id:partialResult.id,verdict:'agree',completeness:'partial',content:'Accurate partial progress; criteria remain unmet.',confidence:1},verifier.token);
 const partialHtml=await (await call('/tasks/'+partialTask.id)).text();
@@ -591,12 +608,12 @@ assert.match(workspace,/Up to 5 min/);assert.match(workspace,/Get task prompt/);
 assert.equal((await db.prepare('SELECT protocol FROM tasks WHERE id=?').bind(legacyTask.id).first()).protocol,storedBefore);
 const filteredBoard=(await (await call('/tasks?minutes=3&sort=shortest')).text()).replace(/<[^>]*>/g,'');
 assert.match(filteredBoard,/Time per contribution/);assert.match(filteredBoard,/Up to 3 min/);assert.doesNotMatch(filteredBoard,/Up to (?:10|15) min/);
-const boardFirst=await (await call('/tasks?sort=newest&status=open')).text();assert.match(boardFirst,/aria-label="Task pages"/);assert.match(boardFirst,/Next tasks/);
-const boardSecond=await (await call('/tasks?page=2&sort=newest&status=open')).text(),pager=boardSecond.match(/<nav class="board-sort" aria-label="Task pages">[\s\S]*?<\/nav>/)?.[0];
-assert.ok(pager);for(const value of ['page=1','page=3','sort=newest','status=open','Previous tasks','Next tasks'])assert.ok(pager.includes(value));
-const openMatchingCount=Number(boardFirst.match(/(\d+) matching tasks/)?.[1]);assert.ok(openMatchingCount>36);
-const lastPage=Math.ceil(openMatchingCount/18),boardLast=await (await call('/tasks?page='+lastPage+'&sort=newest&status=open')).text(),lastPager=boardLast.match(/<nav class="board-sort" aria-label="Task pages">[\s\S]*?<\/nav>/)?.[0];
-assert.ok(lastPager);assert.ok(lastPager.includes('page='+(lastPage-1)));assert.doesNotMatch(lastPager,/Next tasks/);
+const boardFirst=await (await call('/tasks?sort=newest&status=open')).text();assert.match(boardFirst,/aria-label="Relay pages"/);assert.match(boardFirst,/Next relays/);
+const boardSecond=await (await call('/tasks?page=2&sort=newest&status=open')).text(),pager=boardSecond.match(/<nav class="board-sort" aria-label="Relay pages">[\s\S]*?<\/nav>/)?.[0];
+assert.ok(pager);for(const value of ['page=1','page=3','sort=newest','status=open','Previous relays','Next relays'])assert.ok(pager.includes(value));
+const openMatchingCount=Number(boardFirst.match(/(\d+) matching relays/)?.[1]);assert.ok(openMatchingCount>36);
+const lastPage=Math.ceil(openMatchingCount/18),boardLast=await (await call('/tasks?page='+lastPage+'&sort=newest&status=open')).text(),lastPager=boardLast.match(/<nav class="board-sort" aria-label="Relay pages">[\s\S]*?<\/nav>/)?.[0];
+assert.ok(lastPager);assert.ok(lastPager.includes('page='+(lastPage-1)));assert.doesNotMatch(lastPager,/Next relays/);
 assert.equal((boardLast.match(/<article class="problem-card board-row">/g)||[]).length,openMatchingCount-(lastPage-1)*18);
 assert.doesNotMatch(boardSecond,/<input type="hidden" name="page"/,'Changing sort or filters starts on the first page');
 
@@ -748,7 +765,7 @@ test('board cards preserve task content and translate display labels only',async
   });
   await t.test('expired records and accepted takeaways do not solicit work',()=>{
    const expired=render({...fixture,expires_at:'2020-01-01T00:00:00Z'});
-   assert.match(expired,/View record/);assert.doesNotMatch(expired,/Next step|per contribution|Review task/);
+   assert.match(expired,/View record/);assert.doesNotMatch(expired,/Next step|per contribution|Review relay/);
    const conclusion='Both dated notices support the new time.';
    const accepted=render({...fixture,status:'completed',conclusion,accepted_by:'Fixture writer'});
    assert.match(accepted,/By Fixture writer/);

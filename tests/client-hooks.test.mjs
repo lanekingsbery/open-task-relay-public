@@ -137,7 +137,8 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
  const slides=()=>descendants(harness.tree).filter(node=>node.type==='article');
  const directory=()=>find(harness.tree,node=>node.type==='details');
- harness.render({items});assert.equal(slides().length,1);assert.equal(slides()[0].key,items[0].id);
+ harness.render({items});assert.deepEqual(slides().map(slide=>slide.key),items.slice(0,3).map(item=>item.id));
+ assert.deepEqual(slides().map(slide=>find(slide,node=>node.type===shareCover).props.label),items.slice(0,3).map(item=>'Share accepted result: '+item.title));
  const titles=directory(),links=descendants(titles).filter(node=>node.props?.href);
  assert.deepEqual(links.map(node=>node.props.href),items.map(item=>'/trophy-case/'+item.id));
  assert.deepEqual(links.map(text),items.map(item=>item.title));
@@ -150,10 +151,12 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  assert.match(text(slides()[0]),/Sep 30, 2026/);
  const conclusion=()=>descendants(slides()[0]).find(node=>node.props?.className==='home-work-conclusion');
  assert.match(text(conclusion()),/What we learned.*Finding 0/);
+ assert.match(text(slides()[1]),/What we learned.*Finding 1/);
+ assert.equal(find(slides()[1],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items[1].id);
  assert.ok(slides()[0].props.children.indexOf(conclusion())>slides()[0].props.children.findIndex(node=>node?.props?.className==='open-caption'));
  find(harness.tree,node=>node.props?.['aria-label']==='Previous accepted result').props.onClick();
  harness.render();harness.flush();
- assert.equal(slides().length,1);assert.equal(slides()[0].key,items.at(-1).id);
+ assert.deepEqual(slides().map(slide=>slide.key),[items.at(-1),...items.slice(0,2)].map(item=>item.id));
  assert.equal(find(slides()[0],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items.at(-1).id);
  assert.match(text(slides()[0]),/Researcher 104/);assert.doesNotMatch(text(slides()[0]),/Excerpt 0/);
  assert.ok(!conclusion(),'A result without a conclusion has no empty panel');

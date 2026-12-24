@@ -56,6 +56,7 @@ export function createReadPressure(clock=Date.now){
   // A cache hit or a client error says nothing about database recovery.
   // Ignore local shedding responses and do not amplify one coalesced render.
   if(response&&(response.headers.get('X-Relay-Mode')==='reduced'||
+    response.headers.get('X-Relay-Discovery-Cache')==='COALESCED-RETRY'||
     /^(HIT|STALE|COALESCED)$/.test(response.headers.get('X-Relay-Page-Cache')||'')||
     !failure&&!response.ok))return;
   const slow=now-start>=SLOW_MS;

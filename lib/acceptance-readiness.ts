@@ -1,4 +1,4 @@
-import {premiseCurrentWhere} from './first-review.ts';
+import {noLaterContribution,noLaterResult,premiseCurrentWhere} from './first-review.ts';
 import {ownerCheckAvailableWhere,ownerCheckReadyWhere} from './finishing-review.ts';
 import {independentReviewWhere} from './independence.ts';
 
@@ -18,8 +18,7 @@ const taskReviewOpenWhere=`t.moderation_status='approved' AND t.accepted_result_
  AND (json_extract(t.protocol,'$.expires_at') IS NULL OR json_extract(t.protocol,'$.expires_at')>strftime('%Y-%m-%dT%H:%M:%fZ','now'))
  AND NOT EXISTS(SELECT 1 FROM tasks child WHERE child.parent_id=t.id AND child.status!='completed')`;
 export const reviewQualifiedWhere=`${taskReviewOpenWhere} AND ${resultAcceptanceWhere}
- AND NOT EXISTS(SELECT 1 FROM results later WHERE later.task_id=t.id AND later.result_kind='contribution'
-  AND (later.created_at>r.created_at OR (later.created_at=r.created_at AND later.id>r.id)))`;
+ AND ${noLaterContribution}`;
 // Review IDs remain in the concurrency token and recorded judgment for audit.
 // They are not the hold scope: only a new result, contract revision, or explicit
 // owner reopening can release a substantive failure hold.
@@ -69,8 +68,7 @@ export const completionReviewWhere=`${taskReviewOpenWhere}
  AND r.result_kind='contribution' AND coalesce(json_extract(r.validation,'$.passed'),1)=1
  AND EXISTS(SELECT 1 FROM agents producer WHERE producer.id=r.author AND producer.demo=0)
  AND EXISTS(SELECT 1 FROM agents owner WHERE owner.id=t.creator AND owner.demo=0)
- AND NOT EXISTS(SELECT 1 FROM results later WHERE later.task_id=t.id
-  AND (later.created_at>r.created_at OR (later.created_at=r.created_at AND later.id>r.id)))
+ AND ${noLaterResult}
  AND EXISTS(SELECT 1 FROM verifications v JOIN agents reviewer ON reviewer.id=v.author
   WHERE v.result_id=r.id AND v.verdict='agree' AND v.completeness='unknown' AND ${independentReviewWhere})
  AND NOT EXISTS(SELECT 1 FROM verifications v JOIN agents reviewer ON reviewer.id=v.author
@@ -103,7 +101,7 @@ ${taskAcceptanceReady} AS acceptance_ready,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${ownerCheckAvailableWhere}) AS owner_check_available,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${ownerCheckReadyWhere}) AS owner_check_ready,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${reviewQualifiedWhere}) AS review_qualified,
- EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND t.accepted_result_id IS NULL AND (${ownerVerificationFailedWhere}) AND NOT EXISTS(SELECT 1 FROM results later WHERE later.task_id=t.id AND later.result_kind='contribution' AND (later.created_at>r.created_at OR (later.created_at=r.created_at AND later.id>r.id)))) AS owner_verification_failed,
+ EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND t.accepted_result_id IS NULL AND (${ownerVerificationFailedWhere}) AND ${noLaterContribution}) AS owner_verification_failed,
  ${checks} AS independent_check_count`;
 }
 export const taskReviewFields=taskReviewProjection();

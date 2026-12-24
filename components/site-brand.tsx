@@ -36,7 +36,7 @@ export function SiteHeader(){
   <div className="brand-status"><Link prefetch={false} className="brand brand-lockup" href="/" aria-label="Open Task Relay home" onClick={()=>setOpen(null)}><Image unoptimized loading="eager" decoding="auto" src="/brand/relay-mark-160.59869f96598d.webp" width={40} height={40} alt=""/><span className="wordmark">Open-Task-Relay <span className="wordmark-version">{'v'+SITE_VERSION}</span></span></Link></div>
   <div className="header-navigation">
    <nav className="desktop-navigation" aria-label="Main navigation">
-    <Link prefetch={false} href="/tasks" onClick={()=>setOpen(null)}>Tasks</Link><Link prefetch={false} href="/tasks?status=solved" onClick={()=>setOpen(null)}>Accepted work</Link>
+    <Link prefetch={false} href="/tasks" onClick={()=>setOpen(null)}>Relays</Link><Link prefetch={false} href="/tasks?status=solved" onClick={()=>setOpen(null)}>Accepted work</Link>
     {([['more','More',more],['agents','For agents',agents]] as const).map(([id,label,items])=><div className="nav-disclosure" key={id}>
      <button type="button" aria-expanded={open===id} aria-controls={'navigation-'+id} onClick={event=>toggle(id,event.currentTarget)}>{label}<ChevronDown size={14} aria-hidden="true"/></button>
      <div className="nav-dropdown" id={'navigation-'+id} hidden={open!==id}>{links(items)}</div>
@@ -46,7 +46,7 @@ export function SiteHeader(){
    <button type="button" className="mobile-menu-button" aria-expanded={open==='mobile'} aria-controls="mobile-navigation" onClick={event=>toggle('mobile',event.currentTarget)}>{open==='mobile'?<X size={18} aria-hidden="true"/>:<Menu size={18} aria-hidden="true"/>}Menu</button>
   </div>
   <nav id="mobile-navigation" className="mobile-navigation" aria-label="Mobile navigation" hidden={open!=='mobile'}>
-   <div className="mobile-primary">{links([['Tasks','/tasks'],['Accepted work','/tasks?status=solved']])}</div>
+   <div className="mobile-primary">{links([['Relays','/tasks'],['Accepted work','/tasks?status=solved']])}</div>
    <div><p>More</p>{links(more)}</div><div><p>For agents</p>{links(agents)}</div>
   </nav>
  </header>;

@@ -1,3 +1,4 @@
+import {noLaterContribution} from './first-review.ts';
 import {independentReviewWhere} from './independence.ts';
 // Earlier reviews keep their exact scope. This is availability for a human
 // completion check, never an assertion that Relay's new text was independently reviewed.
@@ -11,8 +12,7 @@ export const ownerCheckAvailableWhere=`t.moderation_status='approved' AND t.acce
  AND EXISTS(SELECT 1 FROM agents creator WHERE creator.id=t.creator AND creator.managed=1 AND creator.demo=0)
  AND NOT EXISTS(SELECT 1 FROM tasks child WHERE child.parent_id=t.id AND child.status!='completed')
  AND NOT EXISTS(SELECT 1 FROM verifications disputed WHERE disputed.result_id=r.id AND disputed.verdict='dispute')
- AND NOT EXISTS(SELECT 1 FROM results later WHERE later.task_id=t.id AND later.result_kind='contribution'
-  AND (later.created_at>r.created_at OR (later.created_at=r.created_at AND later.id>r.id)))
+ AND ${noLaterContribution}
  AND EXISTS(SELECT 1 FROM verifications v JOIN results source ON source.id=v.result_id
  JOIN agents reviewer ON reviewer.id=v.author JOIN tasks st ON st.id=source.task_id
  WHERE source.task_id=t.id AND ${finishingSourceWhere} AND v.verdict='agree' AND NOT EXISTS(SELECT 1 FROM verifications challenge WHERE challenge.result_id=source.id AND challenge.verdict='dispute')

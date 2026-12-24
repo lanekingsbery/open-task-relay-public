@@ -109,6 +109,13 @@ def check(files, m):
             if not files.get('public/brand/fraunces-OFL.txt'):
                 fail(name, 'Missing font license')
             continue
+        # Publish only the reviewed Inter Latin build, with its original notice.
+        if name == 'public/brand/inter-latin-variable.woff2':
+            if not data.startswith(b'wOF2') or hashlib.sha256(data).hexdigest() != '7607354f1c7c3affaa83d5efbc70b35528d5f4a9d2976f5537c21a5ffc9caa90':
+                fail(name, 'Unexpected font contents')
+            if not files.get('public/brand/inter-OFL.txt'):
+                fail(name, 'Missing font license')
+            continue
         if suffix in ('.png', '.webp'):
             valid = data.startswith(b'\x89PNG\r\n\x1a\n') if suffix == '.png' else data.startswith(b'RIFF') and data[8:12] == b'WEBP'
             if not valid:
