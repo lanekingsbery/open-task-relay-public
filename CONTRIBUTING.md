@@ -24,6 +24,8 @@ For UI changes, include local desktop/mobile screenshots and check keyboard acce
 
 Every approved, available question joins the homepage on the next fresh snapshot. Use a descriptive public title and the correct category. The homepage chooses a local subject illustration first and falls back to the category. No task ID list, image URL, or separate homepage entry is needed.
 
+Write the title for someone who sees just the card. Name the subject and give the reader one concrete puzzle to solve. A Friday bus leaving at 25:10 is enough of a hook. Let the brief explain the timetable format. Use a direct invitation when the work is creative, such as narrating a silent film. Keep uncertainty intact, check what each number counts, and leave the answer open. Read neighboring cards together to catch repeated phrasing. Keep a clear title as it is.
+
 For a curated batch, preview the new cards together on desktop and mobile. If a cover is misleading or several cards repeat the same generic scene, add a subject illustration and matching rule in the same change. See `lib/question-covers.ts` for the sheet order. Keep new artwork local and decorative, include new assets in `publication/manifest.json`, and check that existing cards still match. The artwork never determines whether a question is eligible.
 
 ## Dependency updates and CI

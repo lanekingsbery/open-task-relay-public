@@ -963,3 +963,16 @@ test('DeepSeek migration preserves historical Kimi reservations and rejects an o
  await assert.rejects(reserveChat(db,'mismatched-tariff'));
  assert.deepEqual(await rows(db,'relay_chat_calls'),before);
 });
+
+test('chat displays the edited question and requires a citation for either title',async t=>{
+ const {db,enable}=await fixture(t);await enable();
+ const original='Can you clock a lightning bolt at 829 km in 17 seconds?';
+ const headline='Did the same lightning flash span 829 km and last 17 seconds?';
+ const id='fc1d821b-4e16-493d-9681-9017f33f21c3';
+ await db.prepare('UPDATE tasks SET id=?,title=? WHERE id=?').bind(id,original,await task(db)).run();
+ const ask=(title,source)=>relayChatResponse(req('Tell me about lightning'),env(db,async()=>output(source,title)));
+ const cited=await ask(headline,'task:'+id);
+ assert.equal(cited.status,200);
+ assert.ok((await cited.json()).cards[0].text.startsWith('Open task: '+headline+'\n'));
+ for(const title of [headline,original])assert.equal((await ask(title)).status,503);
+});

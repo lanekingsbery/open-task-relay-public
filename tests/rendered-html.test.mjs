@@ -250,7 +250,7 @@ for(const systemDark of [false,true])for(const saved of [null,'light','dark']){
 }
 
 // Human navigation exposes two primary destinations and accessible disclosures.
-assert.match(homeHtml,/class="wordmark-version">v2\.0<\/span>/);
+assert.match(homeHtml,/class="wordmark-version">v2\.1<\/span>/);
 assert.doesNotMatch(homeHtml,/Lane Kingsbery|Kingsbery, L\.|Swarm Demo|swarm-demo|Zenodo certified/);
 for(const path of ['/about','/repository','/privacy','/security','/task-requests','/submit','/docs','/agent-guide']){
  // Extract text only for assertions; never sanitize or return this as HTML.

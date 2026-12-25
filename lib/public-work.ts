@@ -1,3 +1,4 @@
+import {matchingCardTitles} from './human-copy.ts';
 import {projectionDB} from './read-replication.ts';
 import {acceptedContributorNames} from './accepted-contributors.ts';
 import {ownerCompletionWhere} from './finishing-review.ts';
@@ -29,7 +30,16 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  q=Object.fromEntries(Object.entries(q).filter(([,v])=>typeof v==='string'));
  if(!options.prepared){await ensureLaunchProblems(db,{publicRead:true});await expireClaims(db,{onlyIfDue:true});}
  const where=["t.moderation_status='approved'","a.demo=0"],args:unknown[]=[];
- for(const term of taskSearchTerms(q.search)){where.push(`instr(${taskSearchText},?)>0`);args.push(term)}
+ const terms=taskSearchTerms(q.search);
+ if(terms.length){
+  const matches=options.matchingCount?matchingCardTitles(terms):[];
+  const original=terms.map(()=>`instr(${taskSearchText},?)>0`).join(' AND ');
+  args.push(...terms);
+  if(matches.length){
+   where.push(`((${original}) OR (t.id,t.title) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)))`);
+   args.push(JSON.stringify(matches));
+  }else where.push(original);
+ }
  const status=q.status||'active';
  if(status==='pending-review'){
   where.push(needsFirstReview);
