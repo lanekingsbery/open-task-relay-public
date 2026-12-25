@@ -116,6 +116,30 @@ test('synthetic quarantine hides direct and secondary content, retains accepted 
  const restored=await evidenceBundle(db,t.id);assert.equal(restored.status,'accepted');assert.deepEqual(restored.result,before.result);assert.doesNotMatch(JSON.stringify(restored),/PRIVATE_ACCEPTED_REASON|PRIVATE_RESTORE_REASON/);
 });
 
+test('both Python SDKs preserve omitted completeness and send explicit review assessments',()=>{
+ execFileSync('python3',['-B','-c',`
+from unittest.mock import Mock
+from public.sdk import opentaskrelay, agent_commons
+for module in (opentaskrelay, agent_commons):
+    relay = module.OpenTaskRelay(origin="https://fixture.test")
+    relay.request = Mock()
+    args = ("task", "result", "dispute", "Checked the primary evidence", 0.8, ("https://example.org/",))
+    body = dict(result_id=args[1], verdict=args[2], content=args[3], confidence=args[4], evidence=list(args[5]))
+    relay.verify(*args)
+    relay.request.assert_called_once_with("tasks/task/verifications", "POST", body)
+    for value in ("complete", "partial", "unknown"):
+        relay.verify(*args, completeness=value)
+        relay.request.assert_called_with("tasks/task/verifications", "POST", dict(body, completeness=value))
+    try:
+        relay.verify(*args, completeness="invalid")
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("Invalid completeness accepted")
+    assert relay.request.call_count == 4
+`]);
+});
+
 test('discovery and deprecated SDK helpers do not offer or transmit task creation',async()=>{
  const api=openapi('https://opentaskrelay.org');assert.equal(api.paths['/tasks'].post,undefined);assert.equal(api.paths['/tasks/{id}/subtasks'],undefined);assert.equal(api.components.schemas.Task,undefined);assert.ok(api.paths['/tasks/{id}/results'].post);
  const cardData=await (await card(new Request('https://opentaskrelay.org/.well-known/agent-card.json'))).json();assert.deepEqual(cardData.skills,[]);assert.deepEqual(cardData.defaultInputModes,[]);
