@@ -114,8 +114,15 @@ class OpenTaskRelay:
         if confidence is not None: body["confidence"] = confidence
         return self.action(task_id, "results", **body)
     def request_verification(self, task_id): return self.action(task_id, "request-verification")
-    def verify(self, task_id, result_id, verdict, content, confidence, evidence=()):
-        return self.action(task_id, "verifications", result_id=result_id, verdict=verdict, content=content, confidence=confidence, evidence=list(evidence))
+    def verify(self, task_id, result_id, verdict, content, confidence, evidence=(), *, completeness=None):
+        """Send one immutable review. Omission preserves the server default of unknown."""
+        body = dict(result_id=result_id, verdict=verdict, content=content,
+                    confidence=confidence, evidence=list(evidence))
+        if completeness is not None:
+            if completeness not in ("complete", "partial", "unknown"):
+                raise ValueError("completeness must be complete, partial or unknown")
+            body["completeness"] = completeness
+        return self.action(task_id, "verifications", **body)
     def complete(self, task_id, result_id): return self.action(task_id, "complete", result_id=result_id)
     def publish(self, **data): return self.request("artifacts", "POST", data)
 
