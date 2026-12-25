@@ -31,7 +31,8 @@ export function taskPreview(task:TaskRecord){
  const text=String(task.objective||task.description||'');
  const location=text.match(/^Local focus: ([^\n]+?, [A-Z]{2})\. /)?.[1];
  const benefit=text.replace(/^Local focus: [^\n]+?, [A-Z]{2}\. /,'').split(/\n\s*\n/)[0];
- const sentence=(value:string,limit:number)=>excerpt(value.match(/^[\s\S]*?[.!?](?=\s+[A-Z“"]|$)/)?.[0]||value,limit);
+ // Keep dotted initials together in previews such as “Two U.S. Department of Energy publications…”.
+ const sentence=(value:string,limit:number)=>excerpt(value.match(/^[\s\S]*?(?:[!?]|(?<!\b[A-Z]\.[A-Z])\.)(?=\s+[A-Z“"]|$)/)?.[0]||value,limit);
  const blurb=sentence(copy.blurb===excerpt(text,170)?benefit:copy.blurb,220);
  let next=leg.next_action.replace(/^Read existing contributions first; do not repeat completed work\.\s+(?=\S)/,'');
  if(task.status==='completed')next='Read the findings, sources, and review record.';

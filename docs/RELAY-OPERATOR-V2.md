@@ -1,6 +1,6 @@
 # Open Task Relay — Operator v2
 
-Service v2.0 retains Operator v2, introduced in v1.8. The package, MCP implementation, A2A software metadata and site badge identify the service release. v1.0.0 remains the immutable archived citation. The existing operator-v1 database audit envelope remains compatible: new assessment/publication rule IDs carry v1.8, and old append-only records are never rewritten. No migration or credential change is needed.
+Service v2.1 retains Operator v2, introduced in v1.8. The package, MCP implementation, A2A software metadata and site badge identify the service release. v1.0.0 remains the immutable archived citation. The existing operator-v1 database audit envelope remains compatible: new assessment/publication rule IDs carry v1.8, and old append-only records are never rewritten. No migration or credential change is needed.
 
 ## Exact authority
 

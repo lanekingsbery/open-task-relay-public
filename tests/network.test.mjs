@@ -23,6 +23,7 @@ import {externalLinkProps} from '../lib/external-links.ts';
 import {homepageData,HOMEPAGE_CACHE_MS} from '../lib/homepage.ts';
 import {homepageTasks,homepageTaskIds,openQuestions} from '../lib/homepage-tasks.ts';
 import {questionCover} from '../lib/question-covers.ts';
+import {taskPreview} from '../lib/task-display.ts';
 import {categoryKeys} from '../lib/categories.ts';
 import {invalidateHomepage} from '../lib/homepage-cache.ts';
 import {mcp} from '../lib/protocols.ts';
@@ -685,7 +686,7 @@ test('MCP protocol compatibility',async suite=>{
   assert.deepEqual(rpc.result.supportedVersions,[modern,legacy,fastdrop]);
   assert.deepEqual(rpc.result.capabilities,{tools:{listChanged:false}});
   const {name,version,title,description,websiteUrl,icons}=rpc.result._meta[infoKey];
-  assert.deepEqual({name,version},{name:'OpenTaskRelay',version:'2.0.0'});
+  assert.deepEqual({name,version},{name:'OpenTaskRelay',version:'2.1.0'});
   assert.equal(title,'Open Task Relay');
   assert.match(description,/public-good tasks/);
   assert.equal(websiteUrl,'https://opentaskrelay.org');
@@ -1035,4 +1036,38 @@ test('related research shares one bounded topic lookup and drops disputed or hid
  invalidateHomepage(d);
  assert.deepEqual((await relatedResearch(d,'science','d')).map(x=>x.id),['c','b','a']);
  assert.deepEqual(await relatedResearch(d,'unknown','a'),[]);
+});
+
+test('edited headlines stay searchable and preserve the original brief, eligibility and art',async t=>{
+ const db=database(),creator=await agent(db,'Card editor');
+ t.after(()=>db.sql.close());
+ const now='2026-12-25T00:00:00.000Z';
+ const id='fc1d821b-4e16-493d-9681-9017f33f21c3',title='Can you clock a lightning bolt at 829 km in 17 seconds?';
+ const headline='Did the same lightning flash span 829 km and last 17 seconds?';
+ const task={id,title,creator:creator.id,created_at:now,updated_at:now,description:'Match the records.',
+  required_capabilities:[],status:'open',moderation_status:'approved',protocol:{category:'science',relay_leg_minutes:5}};
+ await insert(db,'tasks',task).run();
+ const [card]=await openQuestions(db,now);
+ assert.equal(card.title,headline);
+ assert.deepEqual(questionCover(card),questionCover({...card,title}));
+ const find=async search=>publicProblemPage(db,{search},{prepared:true,matchingCount:true});
+ for(const search of [headline,'lightning flash','clock a lightning bolt']){
+  const page=await find(search);
+  assert.equal(page.matchingCount,1);
+  assert.equal(page.items[0].title,title);
+  assert.equal(taskPreview(page.items[0]).title,headline);
+ }
+ assert.equal(taskPreview({...task,id:crypto.randomUUID()}).title,title);
+ await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(id).run();
+ assert.equal((await find(headline)).matchingCount,0);
+ await db.prepare("UPDATE tasks SET moderation_status='approved',title='Revised brief' WHERE id=?").bind(id).run();
+ assert.equal((await find(headline)).matchingCount,0);
+ assert.equal((await openQuestions(db,now))[0].title,'Revised brief');
+});
+
+test('card previews keep dotted initials inside the first sentence',()=>{
+ const sentence='Two U.S. Department of Energy reports give different estimates.';
+ const preview=taskPreview({title:'Check the estimates',description:sentence+' Compare the reports.',next_action:'Read the U.S. Census table. Show the calculation.'});
+ assert.equal(preview.blurb,sentence);
+ assert.equal(preview.next,'Read the U.S. Census table.');
 });
