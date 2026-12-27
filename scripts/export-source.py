@@ -8,6 +8,7 @@ from pathlib import Path, PurePosixPath
 import re
 import subprocess
 import tarfile
+import xml.etree.ElementTree as ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = 'publication/manifest.json'
@@ -99,8 +100,114 @@ def exists(files, name, module=False):
     return any(p in files for p in candidates) or (not module and any(p.startswith(name.rstrip('/') + '/') for p in files))
 
 
+ALLOWED_COVER_SHAPES = {'svg', 'defs', 'g', 'path', 'rect', 'circle', 'ellipse', 'polyline', 'polygon',
+                        'linearGradient', 'radialGradient', 'stop', 'pattern'}
+ALLOWED_COVER_PROPERTIES = {'width', 'height', 'viewBox', 'id', 'x', 'x2', 'y', 'y2', 'gradientUnits',
+                            'stop-color', 'stop-opacity', 'offset', 'patternUnits', 'cx', 'cy', 'r', 'fill',
+                            'rx', 'ry', 'd', 'transform', 'stroke', 'stroke-width', 'stroke-linecap',
+                            'stroke-linejoin', 'opacity', 'stroke-dasharray', 'points'}
+COVER_PAINT = re.compile(r'(?:#[0-9a-fA-F]{3,8}|[A-Za-z]{1,30}|url\(#[A-Za-z][A-Za-z0-9_-]*\))')
+COVER_FRAGMENT = re.compile(r'url\(#([a-zA-Z][a-zA-Z0-9_-]*)\)')
+
+
+def check_relay_vector(name, data):
+    if len(data) > 48000 or b'<!' in data or b'<?' in data:
+        fail(name, 'Unexpected vector source syntax or size')
+    try:
+        root = ElementTree.fromstring(data)
+    except ElementTree.ParseError:
+        fail(name, 'Malformed relay vector')
+    ns = '{http://www.w3.org/2000/svg}'
+    if root.tag != ns + 'svg' or root.get('width') != '1200' or root.get('height') != '630':
+        fail(name, 'Invalid relay vector dimensions or namespace')
+    ids, refs = set(), set()
+    for element in root.iter():
+        if not element.tag.startswith(ns) or element.tag.removeprefix(ns) not in ALLOWED_COVER_SHAPES:
+            fail(name, 'Unapproved SVG shape')
+        if (element.text or '').strip() or (element.tail or '').strip():
+            fail(name, 'Unexpected vector text')
+        for k, value in element.attrib.items():
+            if k not in ALLOWED_COVER_PROPERTIES or any(char in value for char in ':\\@'):
+                fail(name, 'Unapproved SVG property')
+            if k in {'fill', 'stroke', 'stop-color'} and not COVER_PAINT.fullmatch(value):
+                fail(name, 'Unexpected SVG paint syntax')
+            if k == 'id':
+                if not re.fullmatch(r'[a-zA-Z][a-zA-Z0-9_-]*', value) or value in ids:
+                    fail(name, 'Invalid SVG fragment identifier')
+                ids.add(value)
+            if re.search(r'url', value, re.I):
+                match = COVER_FRAGMENT.fullmatch(value)
+                if k not in {'fill', 'stroke'} or not match:
+                    fail(name, 'External or unexpected SVG reference')
+                refs.add(match[1])
+    if not refs <= ids:
+        fail(name, 'Unresolved SVG fragment')
+
+
+def checked_relay_covers(files):
+    registry_path = 'lib/relay-cover-registry.json'
+    prefix = 'public/brand/relay-covers/'
+    actual = {name for name in files if name.startswith((prefix, 'artwork/relay-covers/'))}
+    if registry_path not in files:
+        if actual:
+            fail(registry_path, 'Public artwork requires an approved registry')
+        # Older source snapshots predate the artwork registry.
+        return {}
+    registry = json.loads(files[registry_path])
+    if not isinstance(registry, dict):
+        fail(registry_path, 'Expected relay artwork registry object')
+    expected = {}
+    assets = set()
+    hashes, vector_hashes = set(), set()
+    for relay, entry in registry.items():
+        if not re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', relay) or not isinstance(entry, dict):
+            fail(registry_path, 'Invalid relay artwork identity')
+        alt = entry.get('alt')
+        if not isinstance(alt, str) or not alt.strip() or len(alt) > 220:
+            fail(registry_path, 'Expected concise image description')
+        if set(entry) == {'alt', 'asset'}:
+            asset = entry['asset']
+            if not isinstance(asset, str) or not re.fullmatch(r'/brand/(?:cuba-school-access\.jpg|task-share/(?:subjects|themes|claims|headlines|investigations)-[0-9]{1,2}\.jpg)', asset):
+                fail(registry_path, 'Only previously published task artwork can be retained')
+        elif set(entry) == {'alt', 'sha256'}:
+            digest = entry['sha256']
+            if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or digest in hashes:
+                fail(registry_path, 'Invalid or repeated artwork digest')
+            hashes.add(digest)
+            asset = '/brand/relay-covers/' + relay + '.' + digest[:12] + '.jpg'
+            expected['public' + asset] = digest
+        elif set(entry) == {'alt', 'sourceSha256'}:
+            digest = entry['sourceSha256']
+            if not isinstance(digest, str) or not re.fullmatch(r'[0-9a-f]{64}', digest) or digest in vector_hashes:
+                fail(registry_path, 'Invalid or repeated vector digest')
+            vector_hashes.add(digest)
+            stem = relay + '.' + digest[:12]
+            asset = '/brand/relay-covers/' + stem + '.jpg'
+            name = 'artwork/relay-covers/' + stem + '.svg'
+            expected[name] = digest
+        else:
+            fail(registry_path, 'Invalid artwork entry')
+        if asset in assets:
+            fail(registry_path, 'Reused artwork path')
+        assets.add(asset)
+    if actual != set(expected):
+        fail(registry_path, 'Public artwork files disagree with approved registry')
+    return expected
+
+
 def check(files, m):
+    relay_covers = checked_relay_covers(files)
     for name, data in files.items():
+        if name in relay_covers:
+            if name.startswith('artwork/relay-covers/'):
+                if hashlib.sha256(data).hexdigest() != relay_covers[name]:
+                    fail(name, 'Unexpected reviewed vector source contents')
+                check_relay_vector(name, data)
+                continue
+            if (len(data) > 350000 or not data.startswith(b'\xff\xd8\xff')
+                    or not data.endswith(b'\xff\xd9') or hashlib.sha256(data).hexdigest() != relay_covers[name]):
+                fail(name, 'Unexpected reviewed relay artwork contents')
+            continue
         suffix = PurePosixPath(name).suffix
         # Publish only the reviewed Fraunces Bold build, with its original notice.
         if name == 'public/brand/fraunces-bold.ttf':
@@ -115,6 +222,11 @@ def check(files, m):
                 fail(name, 'Unexpected font contents')
             if not files.get('public/brand/inter-OFL.txt'):
                 fail(name, 'Missing font license')
+            continue
+        # Publish only the reviewed Cuba education cover, not arbitrary JPEGs.
+        if name == 'public/brand/cuba-school-access.jpg':
+            if not data.startswith(b'\xff\xd8\xff') or hashlib.sha256(data).hexdigest() != 'd00ea710463832e3e65afe96c0940f06dc8e1901b008361ba2c38b4b60d00bf9':
+                fail(name, 'Unexpected reviewed cover contents')
             continue
         if suffix in ('.png', '.webp'):
             valid = data.startswith(b'\x89PNG\r\n\x1a\n') if suffix == '.png' else data.startswith(b'RIFF') and data[8:12] == b'WEBP'

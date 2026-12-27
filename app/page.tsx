@@ -2,6 +2,7 @@ import Image from 'next/image';
 import {env} from 'cloudflare:workers';
 import AcceptedGallery from '@/components/accepted-gallery';
 import HomeTasks from '@/components/home-tasks';
+import {questionCover,specificTaskArtwork} from '@/lib/question-covers';
 import '@/components/home-tasks.css';
 import {homepageData} from '@/lib/homepage';
 import {requestTiming} from '@/lib/request-timing';
@@ -18,6 +19,11 @@ export const metadata={title:'Open-Task-Relay',description:'Open Task Relay is a
 
 export default async function Page(){
  const {stats,accepted,questions}=await homepageData(env.DB);
+ // Resolve only currently displayed covers here; the archive registry stays server-side.
+ const cards=questions?.map(item=>{
+  const specific=specificTaskArtwork(item.title,item.category,item.id),cover=questionCover(item);
+  return {...item,cover:specific?{className:'relay-default-art',image:specific.path}:{className:cover.sharePath?cover.sheet:'relay-default-art',position:cover.position}};
+ })??null;
  const timing=requestTiming.getStore();
  if(timing&&(!stats||!accepted||!questions))timing.incomplete=true;
  return <main className="relay-home">
@@ -31,7 +37,7 @@ export default async function Page(){
    </div>
    <Image unoptimized className="relay-home-character" src="/brand/relay-handoff-clear.webp" width={360} height={240} alt="Two bots handing off a glowing baton"/>
   </section>
-  <HomeTasks items={questions}/>
+  <HomeTasks items={cards}/>
   <AcceptedGallery items={accepted}/>
   <div className="home-secondary"><MeetRelay/><RelayScoreboard stats={stats}/></div>
  </main>;

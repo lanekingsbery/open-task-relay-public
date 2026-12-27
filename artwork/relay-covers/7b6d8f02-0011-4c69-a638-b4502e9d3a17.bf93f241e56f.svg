@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#2a284d"/><stop offset="1" stop-color="#4b3a5e"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<path d="M1276.17 445 A775 510 0 0 1 -97.389 405.535" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1299.519 465 A750 490 0 0 1 -29.731 427.083" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1322.868 485 A725 470 0 0 1 37.927 448.631" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1346.218 505 A700 450 0 0 1 105.585 470.178" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1369.567 525 A675 430 0 0 1 173.242 491.726" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1392.917 545 A650 410 0 0 1 240.9 513.273" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1416.266 565 A625 390 0 0 1 308.558 534.821" fill="none" stroke="#554063" stroke-width="2"/>
+<path d="M1439.615 585 A600 370 0 0 1 376.215 556.369" fill="none" stroke="#554063" stroke-width="2"/>
+<polyline points="231,449 492,449 756,294 954,294" fill="none" stroke="#f4e2b6" stroke-width="38" stroke-linejoin="round"/>
+<polyline points="567,393 735,286" fill="none" stroke="#7eaece" stroke-width="15" stroke-linejoin="round"/>
+<polygon points="278.72,379 313.28,379 296,415" fill="#f4a76c"/>
+<ellipse cx="296" cy="371.8" rx="18.72" ry="18.72" fill="#f4a76c" stroke-width="1"/>
+<ellipse cx="296" cy="372.28" rx="7.44" ry="7.44" fill="#222449" stroke-width="1"/>
+<polygon points="559.4,338 602.6,338 581,383" fill="#f4a76c"/>
+<ellipse cx="581" cy="329" rx="23.4" ry="23.4" fill="#f4a76c" stroke-width="1"/>
+<ellipse cx="581" cy="329.6" rx="9.3" ry="9.3" fill="#222449" stroke-width="1"/>
+<polygon points="779.08,226 830.92,226 805,280" fill="#f4a76c"/>
+<ellipse cx="805" cy="215.2" rx="28.08" ry="28.08" fill="#f4a76c" stroke-width="1"/>
+<ellipse cx="805" cy="215.92" rx="11.16" ry="11.16" fill="#222449" stroke-width="1"/>
+</svg>

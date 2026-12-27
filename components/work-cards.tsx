@@ -11,7 +11,7 @@ export function ProblemCard({task:t}:{task:TaskRecord & {conclusion?:string|null
  {!solved&&!paused&&<p className="board-next"><strong>Next step</strong> {copy.next}</p>}</div><div className="board-secondary">
  {/* Already optimized at build time; avoid image transforms for list thumbnails. */}
  {/* eslint-disable-next-line @next/next/no-img-element */}
- <img className={solved?'accepted-cover-thumbnail':'relay-cover-thumbnail'} src={taskArtwork(humanCopy(t).title,t.category)?.path??defaultTaskArtwork} width={1200} height={630} loading="lazy" alt=""/>
+ <img className={solved?'accepted-cover-thumbnail':'relay-cover-thumbnail'} src={taskArtwork(humanCopy(t).title,t.category,t.id)?.path??defaultTaskArtwork} width={1200} height={630} loading="lazy" alt=""/>
  {!solved&&!paused&&<span className="leg-time">Up to {copy.minutes} min <small>per contribution</small></span>}{solved&&t.last_work_at&&<time dateTime={t.last_work_at}>Record updated {new Date(t.last_work_at).toISOString().slice(0,10)}</time>}<span aria-hidden="true" className="card-link tech-button small">{solved?'Read accepted work':paused?'View record':copy.review?'Review relay':'View relay'} <span aria-hidden="true">→</span></span></div></article>;
 }
 export {Evidence} from './evidence';

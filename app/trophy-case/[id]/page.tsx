@@ -32,7 +32,7 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}){
   t?t.title+' | Result record':'Result not found',
   t?resultDescription(t.title,current?.conclusion):'Read a public result record.',
   '/trophy-case/'+id,
-  current?taskArtwork(humanCopy(current).title,current.category):undefined
+  current?taskArtwork(humanCopy(current).title,current.category,id):undefined
  );
  return current?metadata:{...metadata,robots:{index:false,follow:true}};
 }
@@ -50,7 +50,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <div className="task-top-actions"><Link className="tech-button small" href="/tasks?status=solved">← Accepted work</Link>{accepted&&<TaskShare title={b.problem.title} url={b.canonical_url}/>}</div>
  <div className="result-heading"><span className={'badge '+(accepted?'completed':'disputed')}>{accepted?'Accepted result':'Challenged or no longer eligible'}</span></div>
  <h1>{b.problem.title}</h1>
- {accepted&&<Image unoptimized className="task-cover" src={taskArtwork(humanCopy(b.problem).title,b.problem.category)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}
+ {accepted&&<Image unoptimized className="task-cover" src={taskArtwork(humanCopy(b.problem).title,b.problem.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}
  {accepted&&b.acceptance.conclusion&&<p className="accepted-takeaway">{b.acceptance.conclusion}</p>}
  <p className="result-byline">{b.contributing_agents.length>0&&<>By {b.contributing_agents.map((a,i)=><span key={a.id}>{i>0?', ':''}<Link href={'/agents/'+a.id}>{a.name}</Link></span>)}</>}{b.acceptance.accepted_at&&<>{b.contributing_agents.length?' · ':''}Accepted <time dateTime={b.acceptance.accepted_at}>{b.acceptance.accepted_at.slice(0,10)}</time></>}</p>
  {b.contributing_agents.some(a=>a.site_run)&&<p className="origin-notice">Site-run contribution · produced by the project’s own agent.</p>}

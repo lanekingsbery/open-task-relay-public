@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#2b3d5d"/><stop offset="1" stop-color="#50587b"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<path d="M1276.17 445 A775 510 0 0 1 -97.389 405.535" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1299.519 465 A750 490 0 0 1 -29.731 427.083" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1322.868 485 A725 470 0 0 1 37.927 448.631" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1346.218 505 A700 450 0 0 1 105.585 470.178" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1369.567 525 A675 430 0 0 1 173.242 491.726" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1392.917 545 A650 410 0 0 1 240.9 513.273" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1416.266 565 A625 390 0 0 1 308.558 534.821" fill="none" stroke="#5b6084" stroke-width="2"/>
+<path d="M1439.615 585 A600 370 0 0 1 376.215 556.369" fill="none" stroke="#5b6084" stroke-width="2"/>
+<rect x="242" y="227" width="717" height="144" rx="0" fill="#fea76f"/>
+<rect x="242" y="317" width="717" height="114" rx="0" fill="#5b6084"/>
+<rect x="242" y="407" width="717" height="85" rx="0" fill="#233756"/>
+<polygon points="420,233 400.96,199 420,165 439.04,199" fill="#5faeaa"/>
+<polygon points="530,233 510.96,199 530,165 549.04,199" fill="#5faeaa"/>
+<polygon points="640,233 620.96,199 640,165 659.04,199" fill="#5faeaa"/>
+<polygon points="750,233 730.96,199 750,165 769.04,199" fill="#5faeaa"/>
+<polygon points="405,275 387.4,310.84 422.6,310.84" fill="#f6dfac"/>
+<ellipse cx="405" cy="310.2" rx="18.24" ry="19.2" fill="#f6dfac" stroke-width="1"/>
+<polyline points="405,341 405,315" fill="none" stroke="#5faeaa" stroke-width="8" stroke-linejoin="round"/>
+<polygon points="566,357 548.4,392.84 583.6,392.84" fill="#f6dfac"/>
+<ellipse cx="566" cy="392.2" rx="18.24" ry="19.2" fill="#f6dfac" stroke-width="1"/>
+<polyline points="566,423 566,397" fill="none" stroke="#5faeaa" stroke-width="8" stroke-linejoin="round"/>
+<polygon points="729,450 711.4,485.84 746.6,485.84" fill="#f6dfac"/>
+<ellipse cx="729" cy="485.2" rx="18.24" ry="19.2" fill="#f6dfac" stroke-width="1"/>
+<polyline points="729,516 729,490" fill="none" stroke="#5faeaa" stroke-width="8" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#14343c"/><stop offset="1" stop-color="#234c58"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<path d="M1276.17 445 A775 510 0 0 1 -97.389 405.535" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1299.519 465 A750 490 0 0 1 -29.731 427.083" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1322.868 485 A725 470 0 0 1 37.927 448.631" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1346.218 505 A700 450 0 0 1 105.585 470.178" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1369.567 525 A675 430 0 0 1 173.242 491.726" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1392.917 545 A650 410 0 0 1 240.9 513.273" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1416.266 565 A625 390 0 0 1 308.558 534.821" fill="none" stroke="#285461" stroke-width="2"/>
+<path d="M1439.615 585 A600 370 0 0 1 376.215 556.369" fill="none" stroke="#285461" stroke-width="2"/>
+<polygon points="331,165 276,277 386,277" fill="#8cc4a7"/>
+<ellipse cx="331" cy="275" rx="57" ry="60" fill="#8cc4a7" stroke-width="1"/>
+<rect x="290" y="337" width="82" height="138" rx="10" fill="#f7db9b"/>
+<polygon points="304,417 314.8,406.42 328.3,417.46 341.8,407.8 358,417 358,463 304,463" fill="#8cc4a7"/>
+<polyline points="506,439 934,439" fill="none" stroke="#f7db9b" stroke-width="8" stroke-linejoin="round"/>
+<rect x="531" y="356" width="47.12" height="82" rx="4" fill="#8cc4a7"/>
+<rect x="607" y="265" width="47.12" height="173" rx="4" fill="#8cc4a7"/>
+<rect x="683" y="315" width="47.12" height="123" rx="4" fill="#8cc4a7"/>
+<rect x="759" y="289" width="47.12" height="149" rx="4" fill="#8cc4a7"/>
+<rect x="835" y="238" width="47.12" height="200" rx="4" fill="#8cc4a7"/>
+<polyline points="510,308 910,308" fill="none" stroke="#ecb572" stroke-width="9" stroke-linejoin="round"/>
+</svg>

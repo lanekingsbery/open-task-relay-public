@@ -17,6 +17,6 @@ export async function acceptedGallery(db:DB):Promise<AcceptedCard[]>{
  WHERE ${trophyWhere} ORDER BY accepted_at DESC,t.id`);
  return rows.map(row=>{
   const title=humanCopy(row).title;
-  return {id:row.id,title,excerpt:activityPreview(row.preview,240),author:row.author,acceptedAt:row.accepted_at,conclusion:row.conclusion,artPath:taskArtwork(title,row.category)?.path??defaultTaskArtwork};
+  return {id:row.id,title,excerpt:activityPreview(row.preview,240),author:row.author,acceptedAt:row.accepted_at,conclusion:row.conclusion,artPath:taskArtwork(title,row.category,row.id)?.path??defaultTaskArtwork};
  });
 }

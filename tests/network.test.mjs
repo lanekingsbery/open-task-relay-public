@@ -19,10 +19,13 @@ import {evidenceBundle} from '../lib/evidence-bundle.ts';
 import {publicProblems,publicProblemPage,boardPageNumber,featuredMission} from '../lib/public-work.ts';
 import {publicActivity,groupActivity} from '../lib/activity.ts';
 import {acceptedGallery} from '../lib/accepted-gallery.ts';
+import {checkRelayCoverInventory} from '../scripts/check-relay-cover-inventory.mjs';
 import {externalLinkProps} from '../lib/external-links.ts';
 import {homepageData,HOMEPAGE_CACHE_MS} from '../lib/homepage.ts';
 import {homepageTasks,homepageTaskIds,openQuestions} from '../lib/homepage-tasks.ts';
-import {questionCover} from '../lib/question-covers.ts';
+import {questionCover,reviewedRelayArtwork,specificTaskArtwork,taskArtwork} from '../lib/question-covers.ts';
+import {pageMetadata} from '../lib/brand.ts';
+import {CANONICAL_ORIGIN} from '../lib/origin.ts';
 import {taskPreview} from '../lib/task-display.ts';
 import {categoryKeys} from '../lib/categories.ts';
 import {invalidateHomepage} from '../lib/homepage-cache.ts';
@@ -506,6 +509,50 @@ test('new questions get subject art across categories and every category has its
  assert.deepEqual(questionCover({title:'How do we train a volunteer?',category:'education'}),generic('education'));
 });
 
+test('the Cuba classroom cover is exact and shared by task and social metadata',()=>{
+ const title='Could students with disabilities get to class in Cuba this fall?',category='education';
+ const art={path:'/brand/cuba-school-access.jpg',width:1200,height:630,alt:'Illustration of a classroom doorway'};
+ assert.deepEqual(specificTaskArtwork(title,category),art);
+ assert.deepEqual(taskArtwork(title,category),art);
+ const meta=pageMetadata(title,'Local cover fixture.','/tasks/artwork-fixture',art);
+ const url=CANONICAL_ORIGIN+art.path;
+ assert.deepEqual(meta.openGraph.images,[{url,width:1200,height:630,alt:art.alt}]);
+ assert.deepEqual(meta.twitter.images,[{url,alt:art.alt}]);
+ assert.equal(meta.twitter.card,'summary_large_image');
+ assert.equal(specificTaskArtwork(title,'accessibility'),undefined);
+ assert.equal(specificTaskArtwork(title.replace('this fall','this year'),category),undefined);
+ assert.equal(specificTaskArtwork('What made classrooms accessible in Cuba?',category),undefined);
+ assert.equal(taskArtwork('What made classrooms accessible in Cuba?',category).path,questionCover({title:'What made classrooms accessible in Cuba?',category}).sharePath);
+ assert.equal(createHash('sha256').update(readFileSync('public'+art.path)).digest('hex'),'d00ea710463832e3e65afe96c0940f06dc8e1901b008361ba2c38b4b60d00bf9');
+});
+
+test('the public-board artwork baseline stays distinct and survives task edits',()=>{
+ const registry=JSON.parse(readFileSync('lib/relay-cover-registry.json','utf8'));
+ const art=Object.keys(registry).map(id=>reviewedRelayArtwork(id));
+ assert.ok(art.length>=287);
+ assert.equal(new Set(art.map(item=>item.path)).size,art.length);
+ for(const [id,entry] of Object.entries(registry)){
+  const planned=reviewedRelayArtwork(id);
+  assert.deepEqual(taskArtwork('A retitled description','education',id),planned);
+  assert.deepEqual(taskArtwork('A completed description','science',id),planned);
+  assert.ok(planned.alt?.length);
+  if(entry.sha256){
+   assert.match(planned.path,new RegExp(entry.sha256.slice(0,12)));
+   assert.equal(createHash('sha256').update(readFileSync('public'+planned.path)).digest('hex'),entry.sha256);
+  }
+  if(entry.sourceSha256){
+   const prefix=id+'.'+entry.sourceSha256.slice(0,12);
+   assert.ok(planned.path.endsWith(prefix+'.jpg'));
+   const source=readFileSync('artwork/relay-covers/'+prefix+'.svg');
+   assert.equal(createHash('sha256').update(source).digest('hex'),entry.sourceSha256);
+  }
+ }
+ const ids=Object.keys(registry), crawl=listed=>'<urlset>'+listed.map(id=>'<url><loc>https://opentaskrelay.org/tasks/'+id+'</loc></url>').join('')+'</urlset>';
+ assert.deepEqual(checkRelayCoverInventory(crawl(ids),registry),{total:ids.length,unique:ids.length,missing:[],reused:[]});
+ const extra='00000000-0000-4000-8000-000000000001';
+ assert.deepEqual(checkRelayCoverInventory(crawl([ids[0],extra]),registry).missing,[extra]);
+ assert.deepEqual(checkRelayCoverInventory(crawl([ids[0],extra]),{...registry,[extra]:registry[ids[0]]}).reused,[extra]);
+});
 test('the open shelf gives every available task a turn and never includes hidden or expired work',async()=>{
  const d=database(),creator=await agent(d,'Shelf creator'),demo=await agent(d,'Demo creator');
  await d.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(demo.id).run();

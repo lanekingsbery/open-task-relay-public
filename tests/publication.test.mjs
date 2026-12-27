@@ -174,3 +174,57 @@ test('the reviewed typeface cannot be replaced by arbitrary binary data',()=>fix
  const data=readFileSync(font);data[data.length-1]^=1;writeFileSync(font,data);
  const result=check(tree);assert.notEqual(result.status,0);assert.match(result.stderr,/Unexpected font contents/);
 }));
+
+test('the reviewed Cuba classroom cover is not interchangeable with another JPEG',()=>fixture(tree=>{
+ const cover=join(tree,'public/brand/cuba-school-access.jpg');
+ const data=readFileSync(cover);data[data.length-1]^=1;writeFileSync(cover,data);
+ const result=check(tree);assert.notEqual(result.status,0);assert.match(result.stderr,/Unexpected reviewed cover contents/);
+}));
+
+test('the relay artwork registry rejects replaced JPEGs and reuse across tasks',()=>fixture(tree=>{
+ const registryPath=join(tree,'lib/relay-cover-registry.json');
+ const registry=JSON.parse(readFileSync(registryPath,'utf8'));
+ const originals=Object.entries(registry).filter(([,item])=>item.sha256);
+ const [id,art]=originals[0],file=join(tree,'public','brand','relay-covers',id+'.'+art.sha256.slice(0,12)+'.jpg');
+ const bytes=readFileSync(file),modified=Buffer.from(bytes);modified[100]^=1;writeFileSync(file,modified);
+ assert.match(check(tree).stderr,/Unexpected reviewed relay artwork contents/);
+ writeFileSync(file,bytes);
+ const [other]=originals[1];registry[other]={...art};
+ writeFileSync(registryPath,JSON.stringify(registry));
+ assert.match(check(tree).stderr,/Invalid or repeated artwork digest/);
+}));
+
+test('archival SVG format permits shapes and internal gradients but no active or remote SVG',()=>{
+ const code=[
+  "import importlib.util",
+  "spec=importlib.util.spec_from_file_location(\"exporter\",\"scripts/export-source.py\")",
+  "m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)",
+  "def svg(inside): return b'<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"1200\" height=\"630\">'+inside+b'</svg>'",
+  "m.check_relay_vector(\"fixture.svg\",svg(b'<defs><linearGradient id=\"ok\"><stop offset=\"0\" stop-color=\"black\"/></linearGradient></defs><rect fill=\"url(#ok)\"/>'))",
+  "for bad in [b'<image href=\"https://example.org/a.png\"/>',b'<script/>',b'<rect onload=\"stop()\"/>',b'<rect fill=\"url(//example.org/a.png)\"/>',b'<rect fill=\"url(#missing)\"/>',b'<rect style=\"fill: red\"/>',b'<!DOCTYPE bad []>']:",
+  " try: m.check_relay_vector(\"fixture.svg\",svg(bad))",
+  " except ValueError: continue",
+  " raise AssertionError(\"unexpected SVG accepted\")"
+].join('\n');
+ const result=spawnSync(python,['-c',code],{encoding:'utf8'});
+ assert.equal(result.status,0,result.stderr);
+});
+
+
+
+test('older source snapshots may omit the registry only when no relay-cover files are present',()=>{
+ const pythonCode=[
+  'import importlib.util',
+  'spec=importlib.util.spec_from_file_location("exporter", "scripts/export-source.py")',
+  'm=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)',
+  'assert m.checked_relay_covers({})=={}',
+  'try:',
+  ' m.checked_relay_covers({"public/brand/relay-covers/unregistered.jpg":b""})',
+  'except ValueError as e:',
+  ' assert "requires an approved registry" in str(e)',
+  'else:',
+  ' raise AssertionError("unregistered art file should be rejected")',
+ ].join('\n');
+ const result=spawnSync(python,['-c',pythonCode],{encoding:'utf8'});
+ assert.equal(result.status,0,result.stderr);
+});
