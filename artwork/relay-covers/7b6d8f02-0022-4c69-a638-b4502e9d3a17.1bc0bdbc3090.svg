@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#1b3a50"/><stop offset="1" stop-color="#285975"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<path d="M1276.17 445 A775 510 0 0 1 -97.389 405.535" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1299.519 465 A750 490 0 0 1 -29.731 427.083" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1322.868 485 A725 470 0 0 1 37.927 448.631" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1346.218 505 A700 450 0 0 1 105.585 470.178" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1369.567 525 A675 430 0 0 1 173.242 491.726" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1392.917 545 A650 410 0 0 1 240.9 513.273" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1416.266 565 A625 390 0 0 1 308.558 534.821" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1439.615 585 A600 370 0 0 1 376.215 556.369" fill="none" stroke="#2c6381" stroke-width="2"/>
+<polygon points="367,188 302.1,320.16 431.9,320.16" fill="#83c3c0"/>
+<ellipse cx="367" cy="317.8" rx="67.26" ry="70.8" fill="#83c3c0" stroke-width="1"/>
+<ellipse cx="648" cy="332" rx="113" ry="113" fill="none" stroke="#f5ead2" stroke-width="16"/>
+<polyline points="648,332 717,275" fill="none" stroke="#f6bf70" stroke-width="14" stroke-linejoin="round"/>
+<ellipse cx="648" cy="332" rx="17" ry="17" fill="#f6bf70" stroke-width="1"/>
+<ellipse cx="783" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="805" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="827" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="849" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="871" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="893" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="915" cy="457" rx="8" ry="8" fill="#f5ead2" stroke-width="1"/>
+</svg>

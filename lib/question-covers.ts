@@ -1,3 +1,4 @@
+import coverRegistry from './relay-cover-registry.json' with {type:'json'};
 import {legacyCategories} from './categories.ts';
 import {questionArtSheets,questionShareFile,questionShareSize} from './question-art.mjs';
 
@@ -75,8 +76,27 @@ export function questionCover({title,category}:{title:string;category:string}){
  return fallback<0?tile('themes',15,false):tile('themes',fallback);
 }
 
+// Exact editorial cover for this relay. The moderation flow assigns its ID on publish.
+type CoverRegistry=Record<string,{alt:string;sha256?:string;sourceSha256?:string;asset?:string}>;
+/** Reviewed JPEG only; ID matching prevents edits or lifecycle changes switching the art. */
+export function reviewedRelayArtwork(id:string){
+ const registry:CoverRegistry=coverRegistry;
+ if(!Object.hasOwn(registry,id))return undefined;
+ const entry=registry[id],digest=entry.sha256??entry.sourceSha256;
+ const path=entry.asset??(digest?'/brand/relay-covers/'+id+'.'+digest.slice(0,12)+'.jpg':undefined);
+ return path?{path,...questionShareSize,alt:entry.alt}:undefined;
+}
+export function specificTaskArtwork(title:string,category:string,id?:string){
+ const reviewed=id===undefined?undefined:reviewedRelayArtwork(id);
+ if(reviewed)return reviewed;
+ if(title!=='Could students with disabilities get to class in Cuba this fall?'||category!=='education')return undefined;
+ return {path:'/brand/cuba-school-access.jpg',...questionShareSize,alt:'Illustration of a classroom doorway'};
+}
+
 /** Artwork follows the task, not its lifecycle or the URL used to view it. */
-export function taskArtwork(title:string,category:string){
+export function taskArtwork(title:string,category:string,id?:string){
+ const specific=specificTaskArtwork(title,category,id);
+ if(specific)return specific;
  const path=questionCover({title,category}).sharePath;
  return path?{path,...questionShareSize,alt:'Illustration for '+title}:undefined;
 }

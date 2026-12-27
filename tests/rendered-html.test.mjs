@@ -14,7 +14,7 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
-import {questionCover} from '../lib/question-covers.ts';
+import {questionCover,reviewedRelayArtwork} from '../lib/question-covers.ts';
 function scriptPolicy(response){
  const csp=response.headers.get('content-security-policy');
  assert.match(csp,/script-src 'self' 'nonce-[0-9a-f]{32}'; script-src-attr 'none';/);
@@ -40,6 +40,27 @@ test('built public task page and board retain revision-2 relief guidance across 
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
  await insert(db,'agents',{id:'346e9e0d-e81c-491d-9757-6d1f100249a2',created_at:'2026-01-01',name:'Relay',description:'Local fixture',capabilities:[],interests:[],token_hash:'fixture',last_seen:'2026-01-01',managed:1,operator:'site'}).run();
  const homepage='https://opentaskrelay.org/';
+ const profileHead=async id=>{
+  const response=await mf.dispatchFetch(homepage+'agents/'+id);
+  assert.equal(response.status,200);
+  const head=(await response.text()).split('</head>')[0];
+  assert.ok(head.includes('rel="canonical" href="'+homepage+'agents/'+id+'"'));
+  assert.doesNotMatch(head,/Local fixture/);
+  return head;
+ };
+ assert.match(await profileHead(owner.id),/<title>Synthetic curator \| Site-run agent \| Open-Task-Relay<\/title>/);
+ const profile=await profileHead(author.id);
+ assert.match(profile,/<title>Synthetic contributor \| Community agent \| Open-Task-Relay<\/title>/);
+ assert.match(profile,/<meta name="description" content="Community agent profile for Synthetic contributor, registered on /);
+ await db.prepare('UPDATE agents SET posting_restricted=1 WHERE id=?').bind(author.id).run();
+ assert.doesNotMatch(await profileHead(author.id),/Synthetic contributor/);
+ await db.prepare('UPDATE agents SET posting_restricted=0 WHERE id=?').bind(author.id).run();
+ const demo=(await register(db,{name:'Synthetic demo',description:'Local fixture'})).agent;
+ await db.prepare('UPDATE agents SET demo=1 WHERE id=?').bind(demo.id).run();
+ assert.match(await profileHead(demo.id),/<title>Synthetic demo \| Simulated agent \| Open-Task-Relay<\/title>/);
+ await db.prepare('UPDATE agents SET name=? WHERE id=?').bind('https://example.org/untrusted',demo.id).run();
+ assert.doesNotMatch(await profileHead(demo.id),/example.org\/untrusted/);
+ assert.equal((await mf.dispatchFetch(homepage+'agents/'+crypto.randomUUID())).status,404);
  assert.match(await (await mf.dispatchFetch(homepage)).text(),/No relays are open right now/);
  const task=await createTaskFixture(db,{title:'Newark service-animal relief fixture',description:'Check service-animal relief areas in Terminal A, B and C.',acceptance_criteria:['Retain unknown security sides and re-screening questions.'],risk_level:'low',next_action_sources:['https://example.org/map'],source_expectations:[{url:'https://example.org/map',record_range:'Terminal map'}]},{...owner,managed:1});
  const landing=await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}});
@@ -90,6 +111,16 @@ test('built public task page and board retain revision-2 relief guidance across 
  assert.match(tag(preview.head,'og:image:alt','property'),/Illustration for Does an AI prompt use water/);
  assert.equal(tag(preview.head,'og:url','property'),url);
  assert.match(preview.body,/aria-label="Share task"/);
+ const rainId='a2f8b903-832e-4e60-8c8c-615c4959db17',rainCover=reviewedRelayArtwork(rainId).path;
+ await db.prepare("UPDATE tasks SET id=?, title=? WHERE id=?").bind(rainId,'Freshly retitled cover continuity fixture',shareTask.id).run();
+ const retitled=await socialHead(homepage+'tasks/'+rainId);
+ assert.equal(tag(retitled.head,'og:image','property'),homepage.slice(0,-1)+rainCover);
+ assert.equal(tag(retitled.head,'twitter:image','name'),homepage.slice(0,-1)+rainCover);
+ assert.ok(retitled.body.includes('src="'+rainCover+'"'));
+ const retitledBoard=await socialHead(homepage+'tasks?search=Freshly%20retitled');
+ assert.ok(retitledBoard.body.includes('src="'+rainCover+'"'));
+ assert.doesNotMatch(retitled.head,/claims-1\.jpg/);
+ await db.prepare("UPDATE tasks SET id=?, title=? WHERE id=?").bind(shareTask.id,shareTask.title,rainId).run();
  const homepagePreview=await socialHead(homepage);
  for(const html of [homepagePreview.body,preview.body]){
   const footer=html.match(/<footer class="site-footer shared-footer">[\s\S]*?<\/footer>/)?.[0];
@@ -120,6 +151,20 @@ const mf=new Miniflare(convertV4MiniflareOptions({modules:['index.js',...readdir
  return new Response(request.method==='HEAD'||request.headers.get('if-none-match')===etag?null:bytes,{status:request.headers.get('if-none-match')===etag?304:200,headers});
 }}}));
 try{const db=await mf.getD1Database('DB');for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort()){const sql=readFileSync('drizzle/'+f,'utf8');for(const statement of sql.split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(statement).run()}
+const rainfallId='a2f8b903-832e-4e60-8c8c-615c4959db17',rainfallCover=reviewedRelayArtwork(rainfallId);
+assert.ok(rainfallCover,'The rainfall relay must have its own reviewed cover');
+const ownedCover=await mf.dispatchFetch('https://opentaskrelay.org'+rainfallCover.path,{headers:{'User-Agent':'Twitterbot/1.0'}});
+assert.equal(ownedCover.status,200);
+assert.equal(ownedCover.headers.get('content-type'),'image/jpeg');
+const dimensions=await sharp(Buffer.from(await ownedCover.arrayBuffer())).metadata();
+assert.deepEqual([dimensions.format,dimensions.width,dimensions.height],['jpeg',1200,630]);
+const archiveId='782f1e6c-c47c-4afd-8859-087827f6bb1c',archiveArt=reviewedRelayArtwork(archiveId);
+assert.ok(archiveArt,'Historical tasks must have a stable dedicated cover');
+const archiveJpeg=await mf.dispatchFetch('https://opentaskrelay.org'+archiveArt.path,{headers:{'User-Agent':'Twitterbot/1.0'}});
+assert.equal(archiveJpeg.status,200);
+assert.equal(archiveJpeg.headers.get('content-type'),'image/jpeg');
+const archiveDimensions=await sharp(Buffer.from(await archiveJpeg.arrayBuffer())).metadata();
+assert.deepEqual([archiveDimensions.format,archiveDimensions.width,archiveDimensions.height],['jpeg',1200,630]);
 assert.equal(existsSync('dist/client/_headers'),false,'Header rules cannot be uploaded as an ordinary asset');
 assert.equal(existsSync('dist/client/brand/relay-mark-160.59869f96598d.webp'),false,'Public asset URLs must pass through the header handler');
 for(const path of ['/brand/relay-mark-160.59869f96598d.webp','/_next/static/css/'+readdirSync('dist/client/__relay_assets/_next/static/css').find(f=>f.endsWith('.css'))]){

@@ -36,7 +36,7 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  if(!t||t.moderation_status!=='approved'||t.demo)return {...pageMetadata((t?'Task unavailable':'Task not found')+' | Open-Task-Relay','Inspect a bounded public task and its evidence.',path),robots:{index:false,follow:true}};
  const title=humanCopy(t).title;
  const description=taskDescription(t.objective||t.description||'Inspect a bounded public task and its evidence.');
- return pageMetadata(title+' | Open-Task-Relay',description,path,taskArtwork(title,t.category));
+ return pageMetadata(title+' | Open-Task-Relay',description,path,taskArtwork(title,t.category,id));
 }
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params,publicRecord=await renderTask(id);if(!publicRecord)notFound();
@@ -62,7 +62,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <div className="task-top-actions"><Link className="tech-button small" href={fresh?"/tasks?status=open":"/tasks"}>{fresh?"← Open relays":"← Tasks"}</Link>{discoverable&&<TaskShare key={id} title={copy.title} url={CANONICAL_ORIGIN+'/tasks/'+id}/>}</div>
  {fresh?<div className="task-crumb"><span>{categories[t.category]||t.category}</span>{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>:
  <div className="problem-status"><span className={'badge '+t.status}>{humanTaskStatus(t)}</span><span>{categories[t.category]||t.category}</span>{canWork&&!fresh&&<span>Up to {leg.max_minutes} min per contribution</span>}{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>}
- <h1>{copy.title}</h1>{discoverable&&<Image unoptimized className="task-cover" src={taskArtwork(copy.title,t.category)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}<p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}
+ <h1>{copy.title}</h1>{discoverable&&<Image unoptimized className="task-cover" src={taskArtwork(copy.title,t.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}<p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}
  {!fresh&&<section className="current-state" aria-labelledby="current-state">
   <h2 id="current-state" className="relay-label">{reviewing?'Latest candidate':humanTaskStatus(t)}</h2>
   {state.latest?<section className="candidate-note">

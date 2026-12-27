@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+<defs><linearGradient id="bg" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#1b3a50"/><stop offset="1" stop-color="#285975"/></linearGradient></defs>
+<rect width="1200" height="630" fill="url(#bg)"/>
+<path d="M1276.17 445 A775 510 0 0 1 -97.389 405.535" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1299.519 465 A750 490 0 0 1 -29.731 427.083" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1322.868 485 A725 470 0 0 1 37.927 448.631" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1346.218 505 A700 450 0 0 1 105.585 470.178" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1369.567 525 A675 430 0 0 1 173.242 491.726" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1392.917 545 A650 410 0 0 1 240.9 513.273" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1416.266 565 A625 390 0 0 1 308.558 534.821" fill="none" stroke="#2c6381" stroke-width="2"/>
+<path d="M1439.615 585 A600 370 0 0 1 376.215 556.369" fill="none" stroke="#2c6381" stroke-width="2"/>
+<rect x="265" y="176" width="455" height="285" rx="10" fill="#f5ead2"/>
+<rect x="265" y="176" width="455" height="57" rx="10" fill="#f6bf70"/>
+<polyline points="356,247.25 356,443.9" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="447,247.25 447,443.9" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="538,247.25 538,443.9" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="629,247.25 629,443.9" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="270,289.05 715,289.05" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="270,336.55 715,336.55" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<polyline points="270,384.05 715,384.05" fill="none" stroke="#2c6381" stroke-width="3" stroke-linejoin="round"/>
+<ellipse cx="797" cy="325" rx="116" ry="116" fill="#183347" stroke-width="1"/>
+<ellipse cx="797" cy="325" rx="100.92" ry="100.92" fill="#f5ead2" stroke-width="1"/>
+<ellipse cx="797" cy="325" rx="104.4" ry="104.4" fill="none" stroke="#f6bf70" stroke-width="12"/>
+<polyline points="797,255.4 797,325 841.08,345.88" fill="none" stroke="#183347" stroke-width="9" stroke-linejoin="round"/>
+<ellipse cx="797" cy="325" rx="10" ry="10" fill="#f6bf70" stroke-width="1"/>
+<rect x="344" y="391" width="255" height="20" rx="10" fill="#83c3c0"/>
+<rect x="345" y="441" width="255" height="20" rx="10" fill="#f6bf70"/>
+</svg>

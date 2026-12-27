@@ -5,7 +5,6 @@ import {ArrowRight} from 'lucide-react';
 import Link from 'next/link';
 import type {OpenQuestion} from '@/lib/homepage-tasks';
 import {categories} from '@/lib/categories';
-import {questionCover} from '@/lib/question-covers';
 import {CANONICAL_ORIGIN} from '@/lib/origin';
 import TaskShare from '@/components/task-share';
 
@@ -17,7 +16,8 @@ function shelfPosition(list:HTMLUListElement,count:number){
  return {first,end,step,stride};
 }
 
-export default function HomeTasks({items:cards}:{items:OpenQuestion[]|null}){
+type OpenCard=OpenQuestion & {cover:{className:string;image?:string;position?:string}};
+export default function HomeTasks({items:cards}:{items:OpenCard[]|null}){
  const shelf=useRef<HTMLUListElement>(null);
  const [visible,setVisible]=useState<{first:number;step:number}|null>(null);
  const [message,setMessage]=useState('');
@@ -68,7 +68,7 @@ export default function HomeTasks({items:cards}:{items:OpenQuestion[]|null}){
   <span className="sr-only" role="status">{message}</span>
   {cards&&count>0?<ul ref={shelf} className="open-cards" aria-label="Available tasks">
    {cards.map((item,index)=>{
-    const cover=questionCover(item);
+    const {cover}=item;
     const href='/tasks/'+item.id;
     const tabIndex=count>1&&visible&&(index<visible.first||index>=visible.first+visible.step)?-1:undefined;
     return <li key={item.id} onFocus={event=>{
@@ -78,7 +78,7 @@ export default function HomeTasks({items:cards}:{items:OpenQuestion[]|null}){
      if(rect.left<bounds.left||rect.right>bounds.right)card.scrollIntoView({block:'nearest',inline:'start',behavior:'instant'});
     }}>
     <Link className="home-relay-card" href={href} prefetch={false} tabIndex={tabIndex}>
-     <div className="open-art" aria-hidden="true"><div className={cover.sharePath?cover.sheet:'relay-default-art'} style={{backgroundPosition:cover.position}}/></div>
+     <div className="open-art" aria-hidden="true"><div className={cover.className} style={cover.image?{backgroundImage:'url('+cover.image+')'}:{backgroundPosition:cover.position}}/></div>
      <div className="open-caption">
       <p>{categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
       <h3>{item.title}</h3>
