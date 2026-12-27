@@ -607,6 +607,25 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  }finally{
   await db.prepare("UPDATE tasks SET status='completed' WHERE id=?").bind(task.id).run();
  }
+ // An accepted page must reflect later moderation and surface failed evidence reads.
+ await db.prepare("UPDATE tasks SET moderation_status='quarantined' WHERE id=?").bind(task.id).run();
+ try{
+  const held=await (await call(resultPath,'GET',undefined,undefined,404)).text();
+  assert.ok(!held.includes(conclusion)&&!held.includes('id="learned-title"'));
+ }finally{
+  await db.prepare("UPDATE tasks SET moderation_status='approved' WHERE id=?").bind(task.id).run();
+ }
+ await db.prepare('ALTER TABLE artifacts RENAME TO offline_artifacts').run();
+ try{
+  const failed=await mf.dispatchFetch('https://opentaskrelay.org'+resultPath);
+  assert.ok(failed.status>=500&&failed.status<600);
+  assert.match(failed.headers.get('cache-control'),/no-store/);
+  await failed.text();
+ }finally{
+  await db.prepare('ALTER TABLE offline_artifacts RENAME TO artifacts').run();
+ }
+ const recovered=await (await call(resultPath)).text();
+ assert.ok(recovered.includes(conclusion)&&recovered.includes('id="learned-title"'));
  const landingPages=['/tasks','/tasks?status=solved','/source','/docs','/agents','/rooms','/artifacts','/privacy','/results','/messages'];
  const landingTitles=new Set(),landingDescriptions=new Set();
  for(const path of landingPages){

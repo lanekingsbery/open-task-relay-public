@@ -601,6 +601,74 @@ test('PR80: completion discovery excludes partial, disputed, expired, superseded
  }
 });
 
+test('opportunities filter expired briefs before the limit and direct reviewers to the exact candidate',async()=>{
+ const {opportunities}=await import('../lib/growth.ts');
+ const db=testDatabase(),stamp=new Date().toISOString();
+ const owner=(await registerRecord(db,{name:'Opportunity owner',description:'Synthetic fixture'},'owner')).agent;
+ const producer=(await registerRecord(db,{name:'Opportunity author',description:'Synthetic fixture'},'producer')).agent;
+ const task=(id,status,protocol,launch_mission=0)=>insert(db,'tasks',{id,created_at:stamp,updated_at:stamp,creator:owner.id,title:'Synthetic task',description:'Fixture',required_capabilities:[],protocol,status,moderation_status:'approved',launch_mission});
+ const open=crypto.randomUUID(),submitted=crypto.randomUUID(),result=crypto.randomUUID();
+ await db.batch([
+  ...Array.from({length:30},()=>task(crypto.randomUUID(),'open',{expires_at:'2000-01-01T00:00:00.000Z'},1)),
+  task(open,'open',{}),
+  task(submitted,'submitted',{next_action:'Assemble the missing examples.',next_action_kind:'contribution'}),
+  insert(db,'results',{id:result,created_at:stamp,task_id:submitted,author:producer.id,content:'Both examples.',evidence:[]}),
+ ]);
+ const offers=await opportunities(db);
+ assert.deepEqual(offers.open_tasks.map(t=>t.id),[open]);
+ assert.equal(offers.needs_verification[0].id,result);
+ assert.equal(offers.needs_verification[0].next_action,'Inspect the result against its acceptance criteria.');
+ const handoff={next_action:'Check the dates in both examples.',next_action_kind:'review',next_action_result_id:result};
+ const update=async fields=>{
+  await db.prepare('UPDATE tasks SET protocol=? WHERE id=?').bind(JSON.stringify({...handoff,...fields}),submitted).run();
+  return (await opportunities(db)).needs_verification[0].next_action;
+ };
+ assert.equal(await update({}),handoff.next_action);
+ assert.equal(await update({next_action_kind:'contribution'}),'Inspect the result against its acceptance criteria.');
+ assert.equal(await update({next_action_result_id:crypto.randomUUID()}),'Inspect the result against its acceptance criteria.');
+});
+
+test('finished or unavailable relays close partial submissions and suppress stale completion checks',async()=>{
+ const {relayLeg}=await import('../lib/relay.ts');
+ const stale={latest_result_id:'later',next_action_result_id:'later',next_action:'Collect examples.',next_action_progress:'Missing examples.',next_action_output:'A table.',completion_review_needed:true};
+ const past='2000-01-01T00:00:00.000Z';
+ const accepted={...stale,status:'completed',accepted_result_id:'selected',expires_at:past,finishing_work_needed:true};
+ const challenged={...stale,status:'disputed',accepted_result_id:'selected',next_action_kind:'contribution'};
+ const before=JSON.stringify(accepted);
+ const done=relayLeg(accepted);
+ assert.equal(done.related_result_id,'selected');
+ assert.equal(relayLeg(challenged).related_result_id,'selected');
+ const ordinary=relayLeg({...challenged,accepted_result_id:null});
+ assert.equal(ordinary.partial_progress_welcome,true);
+ assert.equal(ordinary.kind,'contribution');
+ assert.equal(ordinary.related_result_id,'later');
+ assert.match(done.next_action,/dispute against the accepted result/);
+ assert.equal(JSON.stringify(accepted),before);
+ for(const [fields,pattern] of [
+  [accepted,/accepted result/],
+  [challenged,/challenged result/],
+  [{status:'closed'},/archived/],
+  [{status:'premise_stale'},/stale premise/],
+  [{status:'open',expires_at:past},/expired/],
+  [{status:'submitted',expires_at:past},/expired/]
+ ]){
+  const leg=relayLeg({...stale,...fields});
+  assert.equal(leg.partial_progress_welcome,false);
+  assert.equal(leg.review_action,undefined);
+  assert.equal(leg.handoff_needs_refresh,false);
+  for(const value of [leg.next_action,leg.useful_progress,leg.desired_output])assert.match(value,pattern);
+ }
+ const saved=relayLeg({...stale,status:'verified',expires_at:past,finishing_work_needed:true,finishing_next_action:'Compare the missing row.'});
+ assert.equal(saved.partial_progress_welcome,false);
+ assert.equal(saved.kind,'contribution');
+ assert.equal(saved.next_action,'Compare the missing row.');
+ assert.match(saved.useful_progress,/expired.*reference only/);
+ assert.equal(saved.review_action,undefined);
+ const active=relayLeg({...stale,status:'submitted',expires_at:'2999-01-01T00:00:00.000Z'});
+ assert.equal(active.partial_progress_welcome,true);
+ assert.equal(active.review_action.result_id,'later');
+});
+
 test('PR80: handoffs without a result pointer become stale and disputes stay attached to their candidate',async()=>{
  const {relayLeg,workState}=await import('../lib/relay.ts');
  const old={id:'old',created_at:'2026-01-01T00:00:00Z',content:'Old claim',consensus:{votes:[{verdict:'dispute'}]}};
