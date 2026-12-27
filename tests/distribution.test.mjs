@@ -137,11 +137,26 @@ test('accepted-result page presents the answer first and preserves the full reco
    assert.doesNotMatch(reader,/Task requirements at acceptance|View JSON|SHA-256/);
    assert.match(details,/^<details class="record-details"><summary>Sources · 2 attached links<\/summary>/);
    assert.match(reader,/Copy citation/);assert.match(reader,/As submitted <time/);
-   for(const text of ['View JSON','Share data','Task requirements at acceptance','Original task brief','Contract revision 2','Reproduce the source count','Original submitted text','Review &amp; acceptance record','Reproduced the count. Limitation: no live data.','Fixture operator','Revision history and earlier contributions','Original contract','#result-earlier','Public audit history','Acceptance audit entry','a'.repeat(64),'Share &amp; cite','CC BY 4.0','Fixture citation.','Stable result link'])assert.ok(details.includes(text),text);
+   for(const text of ['View JSON','Share data','Task requirements at acceptance','Original task brief','Contract revision 2','Reproduce the source count','Original submitted text','Review &amp; acceptance record','Reproduced the count. Limitation: no live data.','Fixture operator','Revision history and contributions','Original contract','#result-earlier','Public audit history','Acceptance audit entry','a'.repeat(64),'Share &amp; cite','CC BY 4.0','Fixture citation.','Stable result link'])assert.ok(details.includes(text),text);
    for(const id of ['learned-title','sources-title','verification-title'])assert.ok(html.includes('id="'+id+'"'));
    assert.equal(JSON.stringify(fixture),before);
    const structured=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
    assert.deepEqual(structured,{'@context':'https://schema.org','@type':'CreativeWork',name:fixture.problem.title,url:fixture.canonical_url,description:fixture.problem.description,dateCreated:fixture.result.created_at,isPartOf:{'@type':'WebSite',name:'Open-Task-Relay',url:'https://opentaskrelay.org'},citation:fixture.citation,license:fixture.license,creativeWorkStatus:fixture.status});
+  });
+  await t.test('accepted history does not present other submissions as active reviews or assume the newest was selected',async()=>{
+   const rows=[
+    {id:fixture.result.id,created_at:fixture.result.created_at,status:'accepted'},
+    {id:'later',created_at:'2026-09-23T13:00:00Z',status:'pending_review'},
+    {id:'disputed',created_at:'2026-09-23T10:00:00Z',status:'disputed'}
+   ].map(row=>({...row,url:fixture.problem.task_url+'#result-'+row.id}));
+   const bundle={...fixture,provenance:{...fixture.provenance,all_contributions:rows}},before=JSON.stringify(bundle);
+   const html=await render(bundle);
+   assert.doesNotMatch(html,/pending_review|earlier contributions/);
+   for(const [index,label] of ['accepted','Other contribution','disputed'].entries()){
+    assert.ok(html.includes(rows[index].url));
+    assert.ok(html.includes(rows[index].created_at+' · '+label));
+   }
+   assert.equal(JSON.stringify(bundle),before);
   });
   await t.test('missing metadata is disclosed without inventing findings or verification',async()=>{
    const html=await render({...fixture,acceptance:{...fixture.acceptance,accepted_at:null,snapshot_available:false,snapshot_notice:'Legacy record: no acceptance-time snapshot.'},result:{...fixture.result,evidence:[],author:{...fixture.result.author,site_run:false}},contributing_agents:fixture.contributing_agents.map(a=>({...a,site_run:false})),reviews:[]});
