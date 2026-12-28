@@ -1,4 +1,5 @@
 'use client';
+import {renderRelayTitle} from '@/components/relay-title';
 import {useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import Link from 'next/link';
 import {ArrowRight} from 'lucide-react';
@@ -39,7 +40,7 @@ export default function AcceptedGallery({items}:{items:AcceptedCard[]|null}){
  // a result page each time a new card rotates into view.
  const directory=useMemo(()=>items&&items.length>1?<details className="gallery-directory">
   <summary>Browse results by title</summary>
-  <ul>{items.map(item=><li key={item.id}><Link prefetch={false} href={'/trophy-case/'+item.id}>{item.title}</Link></li>)}</ul>
+  <ul>{items.map(item=><li key={item.id}><Link prefetch={false} href={'/trophy-case/'+item.id}>{renderRelayTitle(item.id,item.title)}</Link></li>)}</ul>
  </details>:null,[items]);
  const [position,setPosition]=useState(()=>galleryPosition(ids));
  // Reconcile the ordered snapshot without resetting focus or pointer pauses.
@@ -89,7 +90,7 @@ export default function AcceptedGallery({items}:{items:AcceptedCard[]|null}){
     </div>}
     <div className="open-caption">
      <p>{item.author?'Accepted · '+item.author:'Accepted'} {item.acceptedAt&&<time dateTime={item.acceptedAt}>{activityDate(item.acceptedAt)}</time>}</p>
-     <h3><Link prefetch={false} href={'/trophy-case/'+item.id}>{item.title}</Link></h3>
+     <h3><Link prefetch={false} href={'/trophy-case/'+item.id}>{renderRelayTitle(item.id,item.title)}</Link></h3>
      <Link prefetch={false} className="open-step" href={'/trophy-case/'+item.id}>Read the result <ArrowRight size={19} aria-hidden="true"/></Link>
     </div>
     {item.conclusion&&<div className="home-work-conclusion"><span className="conclusion-mark" aria-hidden="true">✓</span><div><p className="conclusion-label">What we learned</p><p>{item.conclusion}</p></div></div>}

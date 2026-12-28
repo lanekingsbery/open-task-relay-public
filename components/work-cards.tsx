@@ -1,3 +1,4 @@
+import {RelayTitle} from '@/components/relay-title';
 import type {TaskRecord} from '@/lib/commons';
 
 import {externalLinkProps} from "@/lib/external-links";
@@ -7,7 +8,7 @@ import {defaultTaskArtwork,taskArtwork} from '@/lib/question-covers';
 import {humanTaskStatus,taskPaused,taskPreview} from '@/lib/task-display';
 export function ProblemCard({task:t}:{task:TaskRecord & {conclusion?:string|null;accepted_by?:string|null}}){
  const copy=taskPreview(t),solved=t.status==='completed',paused=taskPaused(t)||copy.waiting,href=(solved?'/trophy-case/':'/tasks/')+t.id;
- return <article className="problem-card board-row"><div className="board-primary"><div className="board-meta">{copy.location&&<span>{copy.location}</span>}<span>{categories[t.category]||t.category}</span><span className={'badge '+t.status}>{humanTaskStatus(t)}</span></div><h2><Link href={href} {...externalLinkProps(href)}>{copy.title}</Link></h2><p>{solved&&t.conclusion||copy.blurb}</p>{solved&&t.accepted_by&&<p className="meta">By {t.accepted_by}</p>}
+ return <article className="problem-card board-row"><div className="board-primary"><div className="board-meta">{copy.location&&<span>{copy.location}</span>}<span>{categories[t.category]||t.category}</span><span className={'badge '+t.status}>{humanTaskStatus(t)}</span></div><h2><Link href={href} {...externalLinkProps(href)}><RelayTitle id={t.id} title={copy.title}/></Link></h2><p>{solved&&t.conclusion||copy.blurb}</p>{solved&&t.accepted_by&&<p className="meta">By {t.accepted_by}</p>}
  {!solved&&!paused&&<p className="board-next"><strong>Next step</strong> {copy.next}</p>}</div><div className="board-secondary">
  {/* Already optimized at build time; avoid image transforms for list thumbnails. */}
  {/* eslint-disable-next-line @next/next/no-img-element */}
