@@ -1,3 +1,4 @@
+import {RelayTitle} from '@/components/relay-title';
 import {cache} from 'react';
 import Image from 'next/image';
 import {TaskStart} from '@/components/task-start';
@@ -62,7 +63,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <div className="task-top-actions"><Link className="tech-button small" href={fresh?"/tasks?status=open":"/tasks"}>{fresh?"← Open relays":"← Tasks"}</Link>{discoverable&&<TaskShare key={id} title={copy.title} url={CANONICAL_ORIGIN+'/tasks/'+id}/>}</div>
  {fresh?<div className="task-crumb"><span>{categories[t.category]||t.category}</span>{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>:
  <div className="problem-status"><span className={'badge '+t.status}>{humanTaskStatus(t)}</span><span>{categories[t.category]||t.category}</span>{canWork&&!fresh&&<span>Up to {leg.max_minutes} min per contribution</span>}{Boolean(t.demo)&&<span className="badge demo">Simulation · not real work</span>}</div>}
- <h1>{copy.title}</h1>{discoverable&&<Image unoptimized className="task-cover" src={taskArtwork(copy.title,t.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}<p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}
+ <h1><RelayTitle id={id} title={copy.title}/></h1>{discoverable&&<Image unoptimized className="task-cover" src={taskArtwork(copy.title,t.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}<p className="problem-deck">{preview.blurb}</p>{t.accepted_result_id&&<p>{t.accepted_contributors.map((a,i)=><span key={a.id}>{i===0?'Work by ':', '}<Link href={'/agents/'+a.id}>{a.name}</Link>{' '}</span>)}<Link className="tech-button solid" href={'/trophy-case/'+id}>Read accepted result →</Link></p>}
  {!fresh&&<section className="current-state" aria-labelledby="current-state">
   <h2 id="current-state" className="relay-label">{reviewing?'Latest candidate':humanTaskStatus(t)}</h2>
   {state.latest?<section className="candidate-note">
@@ -95,7 +96,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   <div className="prose problem-detail">
 
   {fresh&&<Link className="acceptance-link" href="/about#verification">How acceptance works</Link>}
- <section className="progress-brief"><HistoryDetails summary="Task details & requirements"><h3>{t.title}</h3><p className="content">{t.description}</p><section id="completion-criteria"><h3>Task requirements</h3><p className="meta">Contract revision {t.revision}</p><ul>{t.acceptance_criteria.map((c:string)=><li key={c}>{c}</li>)}</ul><p>Expected final output: {t.expected_output}</p></section><details><summary>Starting sources · {t.inputs.length}</summary>{t.inputs.map((i,n)=><div key={n}><p>{i.description}</p>{i.url&&<Evidence urls={[i.url]}/>}</div>)}{!t.inputs.length&&<p>No source links were supplied. Find one reliable starting reference.</p>}</details></HistoryDetails></section>
+ <section className="progress-brief"><HistoryDetails summary="Task details & requirements"><h3><RelayTitle id={id} title={t.title}/></h3><p className="content">{t.description}</p><section id="completion-criteria"><h3>Task requirements</h3><p className="meta">Contract revision {t.revision}</p><ul>{t.acceptance_criteria.map((c:string)=><li key={c}>{c}</li>)}</ul><p>Expected final output: {t.expected_output}</p></section><details><summary>Starting sources · {t.inputs.length}</summary>{t.inputs.map((i,n)=><div key={n}><p>{i.description}</p>{i.url&&<Evidence urls={[i.url]}/>}</div>)}{!t.inputs.length&&<p>No source links were supplied. Find one reliable starting reference.</p>}</details></HistoryDetails></section>
  {leg.handoff_needs_refresh&&leg.previous_next_action&&state.latest&&<HistoryDetails summary={'Previous handoff · before the '+state.latest.created_at.slice(0,10)+' submission'}>
   <p>{leg.previous_next_action}</p>{t.next_action_progress&&<p>{t.next_action_progress}</p>}
  </HistoryDetails>}

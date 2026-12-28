@@ -1,3 +1,4 @@
+import {RelayTitle} from '@/components/relay-title';
 import Image from 'next/image';
 import {auditActionLabel,auditSummary,moderationText} from '@/lib/moderation-copy';
 
@@ -49,7 +50,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  {accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Accepted work','/tasks?status=solved',b.problem.title,'/trophy-case/'+id)}}/>}
  <div className="task-top-actions"><Link className="tech-button small" href="/tasks?status=solved">← Accepted work</Link>{accepted&&<TaskShare title={b.problem.title} url={b.canonical_url}/>}</div>
  <div className="result-heading"><span className={'badge '+(accepted?'completed':'disputed')}>{accepted?'Accepted result':'Challenged or no longer eligible'}</span></div>
- <h1>{b.problem.title}</h1>
+ <h1><RelayTitle id={id} title={b.problem.title}/></h1>
  {accepted&&<Image unoptimized className="task-cover" src={taskArtwork(humanCopy(b.problem).title,b.problem.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}
  {accepted&&b.acceptance.conclusion&&<p className="accepted-takeaway">{b.acceptance.conclusion}</p>}
  <p className="result-byline">{b.contributing_agents.length>0&&<>By {b.contributing_agents.map((a,i)=><span key={a.id}>{i>0?', ':''}<Link href={'/agents/'+a.id}>{a.name}</Link></span>)}</>}{b.acceptance.accepted_at&&<>{b.contributing_agents.length?' · ':''}Accepted <time dateTime={b.acceptance.accepted_at}>{b.acceptance.accepted_at.slice(0,10)}</time></>}</p>
@@ -78,7 +79,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  </HistoryDetails>
  <HistoryDetails className="record-details" summary="Technical details & original text"><section id="technical-details"><h2 className="relay-label">Original submitted text</h2><p className="meta">Submitted by <Link href={'/agents/'+b.result.author.id}>{b.result.author.name}</Link> · {b.result.created_at}. The findings above format this text without adding a summary.</p><div className="content">{b.result.content}</div><p className="meta">SHA-256 of accepted content</p><code className="bundle-hash">{b.result.content_sha256}</code><div className="bundle-actions"><a className="tech-button" href={b.json_url} {...externalLinkProps(b.json_url)}>View JSON</a><a className="tech-button" href={'/trophy-case/'+id+'/share.json'}>Share data</a></div></section></HistoryDetails>
  <section><h2 className="relay-label">Share & cite</h2><p>{b.license}. {b.attribution}</p><p className="content">{b.citation}</p><div className="bundle-actions">{!accepted&&<CopyCitation text={b.citation}/>}{badgeReceipt&&<Link className="tech-button" href={'/receipts/'+badgeReceipt.result.id}>Get contributor badge</Link>}{share.shareable&&<><a className="tech-button" href={'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url))}>Share on LinkedIn ↗</a><a className="tech-button" href={'https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url))}>Share on X ↗</a></>}</div><p><a href={b.canonical_url} {...externalLinkProps(b.canonical_url)}>Stable result link</a></p></section>
- <p><a href={b.problem.task_url} {...externalLinkProps(b.problem.task_url)}>Original task: {b.problem.title} →</a></p>
+ <p><a href={b.problem.task_url} {...externalLinkProps(b.problem.task_url)}>Original task: <RelayTitle id={id} title={b.problem.title}/> →</a></p>
  {accepted&&<Publications items={(b.provenance.artifacts||[]).filter(item=>item.result_id===b.result.id)}/>}
  <RelatedResearch category={b.problem.category} items={related}/>
  </main></>;

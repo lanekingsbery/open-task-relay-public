@@ -116,8 +116,17 @@ test('navigation closes on pathname changes and preserves Escape focus and outsi
  harness.unmount();assert.equal(document.count('keydown'),0);
 });
 
+const relayTitleHarness=componentHarness('components/relay-title.tsx',{exportName:'RelayTitle'});
+const renderRelayTitle=(id,title)=>relayTitleHarness.render({id,title});
+test('the chart relay italicizes the album title without changing unrelated titles',()=>{
+ const title='Which years gave Frank Ocean’s Blonde more weeks in the UK Top 100?';
+ const id='aa0862ff-cec9-4e13-a6e8-3737691014ea';
+ const markup=renderToStaticMarkup(renderRelayTitle(id,title));
+ assert.match(markup,/Frank Ocean’s <em>Blonde<\/em> more weeks/);
+ assert.equal(renderRelayTitle('unrelated-task',title),title);
+});
 const shareCover=()=>null;
-const galleryImports={'next/link':()=>null,'@/lib/activity-date':{activityDate},'@/lib/origin':{CANONICAL_ORIGIN:'https://opentaskrelay.org'},'@/components/task-share':{default:shareCover},'lucide-react':{ArrowRight:()=>null}};
+const galleryImports={'@/components/relay-title':{renderRelayTitle},'next/link':()=>null,'@/lib/activity-date':{activityDate},'@/lib/origin':{CANONICAL_ORIGIN:'https://opentaskrelay.org'},'@/components/task-share':{default:shareCover},'lucide-react':{ArrowRight:()=>null}};
 function galleryEnvironment(){
  const window=eventTarget(),document={...eventTarget(),hidden:false},motion={...eventTarget(),matches:false},storage=new Map(),timers=new Map(),observers=[];let nextTimer=0;
  class IntersectionObserver{

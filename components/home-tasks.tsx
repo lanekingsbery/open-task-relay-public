@@ -1,5 +1,6 @@
 'use client';
 
+import {RelayTitle} from '@/components/relay-title';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight} from 'lucide-react';
 import Link from 'next/link';
@@ -81,7 +82,7 @@ export default function HomeTasks({items:cards}:{items:OpenCard[]|null}){
      <div className="open-art" aria-hidden="true"><div className={cover.className} style={cover.image?{backgroundImage:'url('+cover.image+')'}:{backgroundPosition:cover.position}}/></div>
      <div className="open-caption">
       <p>{categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
-      <h3>{item.title}</h3>
+      <h3><RelayTitle id={item.id} title={item.title}/></h3>
       <div className="open-step">See the task <ArrowRight size={19} aria-hidden="true"/></div>
      </div>
     </Link>
