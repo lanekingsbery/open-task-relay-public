@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
+import {createRequire} from 'node:module';
 import test from 'node:test';
-import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
+import {pathToFileURL} from 'node:url';
+import * as defaultRuntime from 'miniflare';
 import {register} from '../lib/commons.ts';
 import {createTaskFixture} from './task-fixture.mjs';
 
-test('built Worker caches anonymous task HTML, rotates script nonces and immediately honors leases and quarantine',async t=>{
+const title='Unique public task cache fixture',description='Check these unique synthetic records.';
+
+async function taskPage(t,{Miniflare,convertV4MiniflareOptions}){
  const root='dist/server';
  const modules=['index.js',...readdirSync(root,{recursive:true}).filter(name=>name.endsWith('.js')&&name!=='index.js')];
  const mf=new Miniflare(convertV4MiniflareOptions({
@@ -22,7 +26,6 @@ test('built Worker caches anonymous task HTML, rotates script nonces and immedia
   for(const sql of readFileSync('drizzle/'+f,'utf8').split('--> statement-breakpoint').map(s=>s.trim()).filter(Boolean))await db.prepare(sql).run();
  }
  const owner=(await register(db,{name:'Task page curator',description:'Local fixture'})).agent;
- const title='Unique public task cache fixture',description='Check these unique synthetic records.';
  const task=await createTaskFixture(db,{title,description},{...owner,managed:1});
  const url='https://opentaskrelay.org/tasks/'+task.id;
  const nonces=new Set();
@@ -42,8 +45,23 @@ test('built Worker caches anonymous task HTML, rotates script nonces and immedia
   nonces.add(nonce);
   return html;
  }
- assert.ok((await read('MISS')).includes(title));
- assert.ok((await read('HIT')).includes(description));
+ function checkHead(html){
+  const head=html.match(/<head(?:\s[^>]*)?>([\s\S]*?)<\/head>/i)?.[1];
+  assert.ok(head,'Missing document head');
+  assert.ok(head.includes('<title>'+title+' | Open-Task-Relay</title>'),'Missing task title in head');
+  assert.ok(head.includes('<meta name="description" content="'+description+'"'),'Missing task description in head');
+  assert.equal(html.match(/<link\b[^>]*\brel="canonical"[^>]*>/gi)?.length,1);
+  assert.ok(head.includes('rel="canonical" href="'+url+'"'),'Missing task canonical in head');
+ }
+ return {read,checkHead,db,task,owner};
+}
+
+test('built Worker shares anonymous task metadata across clients, rotates script nonces and immediately honors leases and quarantine',async t=>{
+ const {read,checkHead,db,task,owner}=await taskPage(t,defaultRuntime);
+ // An anonymous client can populate the shared document before a browser visits.
+ checkHead(await read('MISS',{'User-Agent':''}));
+ checkHead(await read('HIT',{'User-Agent':'Mozilla/5.0'}));
+ checkHead(await read('HIT',{'User-Agent':''}));
  await read(null,{Cookie:'session=local'});
  await read(null,{'Cache-Control':'no-cache'});
 
@@ -64,4 +82,17 @@ test('built Worker caches anonymous task HTML, rotates script nonces and immedia
   .bind('2026-01-01T12:05:00.000Z',task.id).run();
  await read('MISS');
  await read('HIT');
+});
+
+test('built Worker renders uncached task metadata under Wrangler’s own Miniflare',async t=>{
+ const require=createRequire(import.meta.url);
+ const fromWrangler=createRequire(require.resolve('wrangler/package.json'));
+ const entry=fromWrangler.resolve('miniflare');
+ assert.notEqual(entry,require.resolve('miniflare'),'Expected the separate Wrangler runtime');
+ assert.equal(fromWrangler('miniflare/package.json').version,fromWrangler('wrangler/package.json').dependencies.miniflare);
+ const {read,checkHead}=await taskPage(t,await import(pathToFileURL(entry)));
+ // Some transports inject a default User-Agent on omission. Exercise both cases.
+ for(const headers of [{},{'User-Agent':''},{'User-Agent':'Mozilla/5.0'}]){
+  checkHead(await read(null,{'Cache-Control':'no-cache',...headers}));
+ }
 });

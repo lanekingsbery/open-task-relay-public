@@ -47,6 +47,8 @@ npm run test:security
 
 The default exporter command writes `public/source/opentaskrelay-source.tar` and `checksum.json`. `npm run build` already invokes it. Files are sorted, archive ownership/timestamps/modes are fixed, and unchanged inputs produce identical archives. Both output modes use the same projection and checks.
 
+For a lightweight size check, read `size_bytes` from `/source/checksum.json`. It counts the exact uncompressed tar bytes, including padding. The static asset build rejects archives at or above 25 MiB (26,214,400 bytes). Verify the SHA-256 of the downloaded archive separately when checking release integrity.
+
 Checks reject missing required files, unexpected tree entries, symlinks, missing literal local imports/test resources, broken documentation links, unexpected package scripts, obvious credentials and hosting identifiers. Diagnostics identify paths/reasons, never matched credential values. These bounded checks are not a full security audit or a complete parser for computed imports; typecheck, build and isolated tests remain required.
 
 ## Fixtures and publication workflow

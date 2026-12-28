@@ -25,7 +25,10 @@ test('isolated tree is complete, neutral and reproducible from its own source',(
  const second=join(tmp,'second');const result=run(join(tree,'scripts/export-source.py'),['--output',second]);
  assert.equal(result.status,0,result.stderr);assert.deepEqual(snapshot(second),snapshot(tree));
  for(const target of [tree,second]){const r=run(join(target,'scripts/export-source.py'),[]);assert.equal(r.status,0,r.stderr)}
- assert.deepEqual(readFileSync(join(tree,'public/source/opentaskrelay-source.tar')),readFileSync(join(second,'public/source/opentaskrelay-source.tar')));
+ const archive=readFileSync(join(tree,'public/source/opentaskrelay-source.tar'));
+ assert.deepEqual(archive,readFileSync(join(second,'public/source/opentaskrelay-source.tar')));
+ const checksum=JSON.parse(readFileSync(join(tree,'public/source/checksum.json'),'utf8'));
+ assert.equal(checksum.size_bytes,archive.length);
 }));
 
 test('missing required fixture and notices fail without Git',()=>{

@@ -119,6 +119,11 @@ test('sharp converts a relay-cover SVG to a correctly sized JPEG',async()=>{
 });
 
 test('installed glob dependency uses the reviewed local fork',()=>{
+ const {packages}=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url)));
+ // Runtime resolution can silently fall back to the root fork past a broken nested link.
+ for(const [path,entry] of Object.entries(packages)){
+  if(path.endsWith('node_modules/braces'))assert.equal(entry.resolved,'vendor/braces',path);
+ }
  const metadata=JSON.parse(readFileSync(new URL('../vendor/braces/package.json',import.meta.url)));
  assert.equal(metadata.name,'@opentaskrelay/braces');
  assert.equal(metadata.version,'3.0.3-otr.1');
