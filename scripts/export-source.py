@@ -369,7 +369,7 @@ def main():
         output = ROOT / 'public/source'
         output.mkdir(parents=True, exist_ok=True)
         (output / 'opentaskrelay-source.tar').write_bytes(data)
-        (output / 'checksum.json').write_text(json.dumps({'file':'opentaskrelay-source.tar','sha256':hashlib.sha256(data).hexdigest(),'license':'MIT','includes':'Manifest-selected application source and synthetic tests; no operational payloads, secrets or Git history.'}, indent=2)+'\n')
+        (output / 'checksum.json').write_text(json.dumps({'file':'opentaskrelay-source.tar','sha256':hashlib.sha256(data).hexdigest(),'size_bytes':len(data),'license':'MIT','includes':'Manifest-selected application source and synthetic tests; no operational payloads, secrets or Git history.'}, indent=2)+'\n')
     print(f'Exported {len(files)} manifest files.')
 
 
