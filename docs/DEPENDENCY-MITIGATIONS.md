@@ -33,9 +33,13 @@ The scoped `satori.fflate` override selects the maintained **fflate 0.7.5** patc
 
 Remove the override when Satori declares a patched fflate dependency, after reviewing the replacement and passing the same regression and publication checks. Operational and public source must carry the same manifest dependency sections and lockfile.
 
-## Cloudflare tooling update remains blocked
+## Miniflare HTTP 421 replay and the Undici override
 
-The independent lucide-react, react-day-picker, react-resizable-panels, Vite and vinext updates are split from the proposed @cloudflare/vite-plugin 1.62.5 / Wrangler 4.147.0 pair. Retain the working **1.62.0 / 4.129.1** pins and patched Undici **7.29.1** until [issue #55](https://github.com/lanekingsbery/open-task-relay-public/issues/55) acceptance is met. No production HTTP 421 behavior or existing application assertion is changed.
+Keep @cloudflare/vite-plugin **1.62.0** and Wrangler **4.129.1** until a replacement passes the [issue #55](https://github.com/lanekingsbery/open-task-relay-public/issues/55) checks. Both current Miniflare builds request Undici 7.29.0. The scoped override upgrades those requests to **7.30.1** without changing the current lockfile.
+
+[Cloudflare fixed the original retry failure](https://github.com/cloudflare/workers-sdk/pull/16146) and later [removed the Undici 7 workaround when adopting Undici 8](https://github.com/cloudflare/workers-sdk/pull/17250). Forcing 7.30.1 on Miniflare 5.20261217.1 reintroduces the failure. With its declared 8.13.1, a known-length POST reaches the local Worker twice with identical bytes. The two legacy builds send a single streamed body. The regression test checks the installed dependency and the deliveries for each path. Retire the scoped override once neither path needs it.
+
+### October 2026 reproduction
 
 Miniflare 5.20261001.0-alpha with Undici 7.29.1 reproduces `UND_ERR_REQ_CONTENT_LENGTH_MISMATCH` on the tiny HTTP 421 Worker from issue #55. The maintained Undici 7.30.0 update and Miniflare 5.20261006.0-alpha also fail that reproduction. [Upstream request-preservation change #15906](https://github.com/cloudflare/workers-sdk/pull/15906) preserves known body length/source and exposes automatic HTTP 421 replay; the retry consumes an exhausted body while still declaring its original length. A dispatcher trace observes two bytes on the first POST and zero on the retry. A normal Undici HTTP control sends two identical bodies successfully. The proposed bundle's unchanged built-Worker/fresh-agent alias POST assertion fails before it can verify 421/no Location. [Upstream issue #16141](https://github.com/cloudflare/workers-sdk/issues/16141) contains the minimal reproduction, tested versions and body trace.
 
