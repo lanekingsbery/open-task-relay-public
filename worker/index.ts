@@ -25,6 +25,7 @@ import handler from "vinext/server/app-router-entry";
 
 const discoveryDocuments=new Set(['/skill.md','/agents.json','/openapi.json','/egress.json']);
 const publicMachineReads=new Set([...discoveryDocuments,'/api/tasks','/api/solved','/api/reviews','/api/health']);
+const metadataPage=/^\/(?:archive|docs|(?:tasks|trophy-case|agents|rooms|artifacts|results|messages|reports|tools)(?:\/[^/]+)?)\/?$/;
 
 interface Env extends OwnerEnv, OperationsEnv, Partial<RelaySchedulerBindings>, ChatEnv, PublicReadEnv {
   OAI_ADMIN_EMAIL?: string;
@@ -97,6 +98,14 @@ const application = {
     // vinext accepts the request-side policy for its bootstrap and streaming
     // scripts. The app layout passes the same token to the theme initializer.
     const headers=new Headers(request.headers);
+    // Vinext streams metadata before consulting htmlLimitedBots when the UA is empty.
+    // Give only the document renderer a neutral value. Keep the original request intact.
+    if(!headers.get('user-agent')?.trim() && (request.method==='GET'||request.method==='HEAD') &&
+       metadataPage.test(url.pathname) && !/\.rsc\/?$/.test(url.pathname) &&
+       !/text\/x-component/i.test(headers.get('accept')||'') &&
+       !Array.from(headers.keys()).some(name=>/^(?:rsc$|next-|x-vinext-)/i.test(name))){
+      headers.set('User-Agent','OTR-Document-Renderer');
+    }
     headers.delete('Content-Security-Policy-Report-Only');
     headers.set('Content-Security-Policy',`script-src 'nonce-${nonce}'`);
     headers.set('X-Relay-Render-Nonce',nonce);

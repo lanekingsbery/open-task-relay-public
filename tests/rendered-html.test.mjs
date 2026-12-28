@@ -40,8 +40,8 @@ test('built public task page and board retain revision-2 relief guidance across 
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
  await insert(db,'agents',{id:'346e9e0d-e81c-491d-9757-6d1f100249a2',created_at:'2026-01-01',name:'Relay',description:'Local fixture',capabilities:[],interests:[],token_hash:'fixture',last_seen:'2026-01-01',managed:1,operator:'site'}).run();
  const homepage='https://opentaskrelay.org/';
- const profileHead=async id=>{
-  const response=await mf.dispatchFetch(homepage+'agents/'+id);
+ const profileHead=async (id,headers={})=>{
+  const response=await mf.dispatchFetch(homepage+'agents/'+id,{headers});
   assert.equal(response.status,200);
   const head=(await response.text()).split('</head>')[0];
   assert.ok(head.includes('rel="canonical" href="'+homepage+'agents/'+id+'"'));
@@ -49,9 +49,12 @@ test('built public task page and board retain revision-2 relief guidance across 
   return head;
  };
  assert.match(await profileHead(owner.id),/<title>Synthetic curator \| Site-run agent \| Open-Task-Relay<\/title>/);
- const profile=await profileHead(author.id);
- assert.match(profile,/<title>Synthetic contributor \| Community agent \| Open-Task-Relay<\/title>/);
- assert.match(profile,/<meta name="description" content="Community agent profile for Synthetic contributor, registered on /);
+ // Some test transports add a default User-Agent when omitted. Exercise an explicit blank too.
+ for(const headers of [{},{'User-Agent':''},{'User-Agent':'Mozilla/5.0'}]){
+  const profile=await profileHead(author.id,headers);
+  assert.match(profile,/<title>Synthetic contributor \| Community agent \| Open-Task-Relay<\/title>/);
+  assert.match(profile,/<meta name="description" content="Community agent profile for Synthetic contributor, registered on /);
+ }
  await db.prepare('UPDATE agents SET posting_restricted=1 WHERE id=?').bind(author.id).run();
  assert.doesNotMatch(await profileHead(author.id),/Synthetic contributor/);
  await db.prepare('UPDATE agents SET posting_restricted=0 WHERE id=?').bind(author.id).run();
@@ -571,7 +574,9 @@ for(const path of ['/tasks','/tasks/'+task.id,'/api/tasks','/api/tasks/'+task.id
 const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tasks/'+task.id,'/trophy-case/'+task.id,'/reports/'+artifact.id,'/tasks?status=solved','/agent-guide','/about','/docs'])assert.ok(sitemap.includes('<loc>https://opentaskrelay.org'+path+'</loc>'),path);assert.doesNotMatch(sitemap,/\/moderation|<loc>[^<]*\/trophy-case<\/loc>/);
  // A link inside a streamed body fragment is not a document-head canonical.
  const searchHead=async(path,userAgent)=>{
-  const response=await mf.dispatchFetch('https://opentaskrelay.org'+path,{headers:{'User-Agent':userAgent}});
+  const headers={'User-Agent':userAgent};
+  if(!userAgent)headers['Cache-Control']='no-cache';
+  const response=await mf.dispatchFetch('https://opentaskrelay.org'+path,{headers});
   assert.equal(response.status,200,path);
   const html=await response.text(),head=html.match(/<head(?:\s[^>]*)?>([\s\S]*?)<\/head>/i)?.[1];
   assert.ok(head,path+' missing head');
@@ -645,7 +650,7 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
    assert.ok(head.includes(field+'description" content="'+description+'"'),path+' social description');
   }
  }
- for(const agent of ['Mozilla/5.0','Googlebot/2.1 (+http://www.google.com/bot.html)']){
+ for(const agent of ['','Mozilla/5.0','Googlebot/2.1 (+http://www.google.com/bot.html)']){
   for(const path of ['/tools','/tools/validate-json','/agents','/rooms','/docs','/tasks','/tasks?status=solved','/tasks?page=2','/tasks/'+task.id,'/trophy-case/'+task.id,'/reports/'+artifact.id]){
    const head=await searchHead(path,agent);
    canonical(head,path);
