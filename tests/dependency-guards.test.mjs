@@ -54,12 +54,29 @@ test('Satori uses patched fflate and rejects malformed ZIP64 input within a boun
 test('both installed Miniflare paths retain HTTP 421 with no Location for alias POST',async()=>{
  const entries=new Set([require.resolve('miniflare'),require.resolve('miniflare',{paths:[dirname(require.resolve('wrangler/package.json'))]})]);
  for(const entry of entries){
+  const fromMiniflare=createRequire(entry);
+  const {version,dependencies}=fromMiniflare('miniflare/package.json');
+  const expectedUndici=dependencies.undici==='7.29.0'?'7.30.1':dependencies.undici;
+  assert.equal(fromMiniflare('undici/package.json').version,expectedUndici,`Miniflare ${version} must load its compatible Undici`);
   const {Miniflare,convertV4MiniflareOptions}=await import(pathToFileURL(entry));
-  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:'export default {async fetch(request){await request.text();return new Response("Misdirected request",{status:421});}}'}));
+  const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:`
+   const deliveries=[];
+   export default {async fetch(request){
+    if(request.method==='GET')return Response.json(deliveries);
+    deliveries.push({method:request.method,url:request.url,length:request.headers.get('content-length'),
+     bytes:Array.from(new Uint8Array(await request.arrayBuffer()))});
+    return new Response("Misdirected request",{status:421});
+   }};
+  `}));
   try{
    const response=await mf.dispatchFetch('https://alias.test/',{method:'POST',body:'{}',redirect:'manual'});
    assert.equal(response.status,421);assert.equal(response.headers.get('location'),null);
    assert.equal(await response.text(),'Misdirected request');
+   // Only the two pinned legacy builds stream the body without a known length.
+   const streamed=['5.20260926.0-alpha','5.20260907.0-alpha'].includes(version);
+   const delivery={method:'POST',url:'https://alias.test/',length:streamed?null:'2',bytes:[123,125]};
+   const observed=await mf.dispatchFetch('https://alias.test/');
+   assert.deepEqual(await observed.json(),streamed?[delivery]:[delivery,delivery],`HTTP 421 deliveries in Miniflare ${version}`);
   }finally{await mf.dispose();}
  }
 });
