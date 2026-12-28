@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createRequire} from 'node:module';
+import {createRequire,findPackageJSON} from 'node:module';
 import {dirname} from 'node:path';
 import {readFileSync} from 'node:fs';
 import {spawnSync} from 'node:child_process';
@@ -52,10 +52,17 @@ test('Satori uses patched fflate and rejects malformed ZIP64 input within a boun
 });
 
 test('both installed Miniflare paths retain HTTP 421 with no Location for alias POST',async()=>{
- const entries=new Set([require.resolve('miniflare'),require.resolve('miniflare',{paths:[dirname(require.resolve('wrangler/package.json'))]})]);
- for(const entry of entries){
+ for(const parent of ['@cloudflare/vite-plugin','wrangler']){
+  const manifest=findPackageJSON(parent,import.meta.url);
+  const fromParent=createRequire(manifest);
+  const declared=fromParent(manifest).dependencies;
+  const entry=fromParent.resolve('miniflare');
   const fromMiniflare=createRequire(entry);
   const {version,dependencies}=fromMiniflare('miniflare/package.json');
+  assert.equal(version,declared.miniflare,`${parent} must load its pinned Miniflare`);
+  for(const [load,requested] of [[fromParent,declared.ws],[fromMiniflare,dependencies.ws]]){
+   if(requested) assert.equal(load('ws/package.json').version,requested==='8.21.0'?'8.23.0':requested,`${parent} must retain compatible ws`);
+  }
   const expectedUndici=dependencies.undici==='7.29.0'?'7.30.1':dependencies.undici;
   assert.equal(fromMiniflare('undici/package.json').version,expectedUndici,`Miniflare ${version} must load its compatible Undici`);
   const {Miniflare,convertV4MiniflareOptions}=await import(pathToFileURL(entry));
