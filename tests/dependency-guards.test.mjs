@@ -72,7 +72,7 @@ test('sharp binary license decisions stay limited to reviewed package versions a
  assert.equal(new Set(approved.map(({name})=>name)).size,14);
  for(const {name,version} of approved){
   assert.match(name,/^@img\/sharp-(?:libvips-(?:darwin-(?:arm64|x64)|linux-(?:arm|arm64|ppc64|riscv64|s390x|x64)|linuxmusl-(?:arm64|x64))|wasm32|win32-(?:arm64|ia32|x64))$/);
-  assert.equal(version,name.includes('libvips-')?'1.3.4':'0.35.5');
+  assert.equal(version,name.includes('libvips-')?'1.3.5':'0.35.6');
   const copies=Object.entries(lock.packages).filter(([path])=>path===`node_modules/${name}`||path.endsWith(`/node_modules/${name}`));
   assert.ok(copies.length>0);
   for(const [,metadata] of copies){
@@ -84,6 +84,14 @@ test('sharp binary license decisions stay limited to reviewed package versions a
  assert.match(workflow,/fail-on-scopes: runtime, development, unknown/);
  assert.doesNotMatch(workflow,/(?:license-check|vulnerability-check):\s*false|warn-only:\s*true|allow-ghsas:/);
  assert.doesNotMatch(workflow.match(/allow-licenses:([^\n]+)/)[1],/LGPL/);
+});
+
+test('sharp converts a relay-cover SVG to a correctly sized JPEG',async()=>{
+ const {default:sharp}=await import('sharp');
+ const svg=Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="16"><rect width="32" height="16" fill="#557799"/></svg>');
+ const jpeg=await sharp(svg).resize(16,8).jpeg().toBuffer();
+ const {format,width,height}=await sharp(jpeg).metadata();
+ assert.deepEqual([format,width,height],['jpeg',16,8]);
 });
 
 test('installed glob dependency uses the reviewed local fork',()=>{

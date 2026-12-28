@@ -136,3 +136,31 @@ rather than relying on this summary as a substitute. Sources:
 [sharp installation/licensing](https://sharp.pixelplumbing.com/install/),
 [sharp-libvips packaging and source](https://github.com/lovell/sharp-libvips), and
 [LGPL v3 terms](https://www.gnu.org/licenses/lgpl-3.0.html).
+
+## December 27 Sharp binary refresh
+
+Reviewed Sharp 0.35.6 and sharp-libvips 1.3.5 against 0.35.5 and 1.3.4.
+The project pins both Sharp and Miniflare’s Sharp override at 0.35.6, retaining
+one binary family. Wrangler and Miniflare versions are not changed.
+
+Compared old and new npm tarballs for all 27 lockfile entries, covering the
+wrapper, macOS, glibc and musl Linux, Windows, FreeBSD/webcontainers wrappers,
+and their shared Wasm binary. Every tarball matched its lockfile SHA-512
+integrity value. Each package’s license expression and distributed
+LICENSE/NOTICE/README files, where present, were unchanged. This includes
+libvips README license tables and the Windows and Wasm notices. Registry
+`gitHead` values matched the verified upstream release commits:
+[Sharp 0.35.6](https://github.com/lovell/sharp/releases/tag/v0.35.6)
+(`7fc8ce09e7ec0f57555ab6dec4f47a0a85a4dea7`) and
+[sharp-libvips 1.3.5](https://github.com/lovell/sharp-libvips/releases/tag/v1.3.5)
+(`2f980c03e4bdb18da89c4761bfd9828d6b4dd158`). The latter lists the revised
+native library versions; it does not constitute a separate license decision
+for binary redistribution.
+
+The workflow still has the same 14 package-specific exceptions, with the exact
+new versions enforced in the lockfile test. The general license allowlist,
+vulnerability severity, and dependency scopes are unchanged. Existing
+redistribution restrictions and upstream notices still apply. The public source
+archive and Worker client must continue to exclude these dependency binaries.
+Redistributing binaries or reviewing a different version or license is out of
+scope for this update.
