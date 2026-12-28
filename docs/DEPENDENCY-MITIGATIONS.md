@@ -35,9 +35,11 @@ Remove the override when Satori declares a patched fflate dependency, after revi
 
 ## Miniflare HTTP 421 replay and the Undici override
 
-Keep @cloudflare/vite-plugin **1.62.0** and Wrangler **4.129.1** until a replacement passes the [issue #55](https://github.com/lanekingsbery/open-task-relay-public/issues/55) checks. Both current Miniflare builds request Undici 7.29.0. The scoped override upgrades those requests to **7.30.1** without changing the current lockfile.
+Wrangler **4.177.0** and its Miniflare **5.20261217.1** require Node **22.19.0** or newer. Use Node 24 for development and CI. This path uses the declared Undici **8.13.1** and ws **8.23.1**. The Vite plugin **1.62.0** retains Miniflare **5.20260926.0-alpha**. Keep the legacy Undici 7.29.0 and ws 8.21.0 requests patched to **7.30.1** and **8.23.0** respectively. Both paths use Sharp **0.35.6**.
 
-[Cloudflare fixed the original retry failure](https://github.com/cloudflare/workers-sdk/pull/16146) and later [removed the Undici 7 workaround when adopting Undici 8](https://github.com/cloudflare/workers-sdk/pull/17250). Forcing 7.30.1 on Miniflare 5.20261217.1 reintroduces the failure. With its declared 8.13.1, a known-length POST reaches the local Worker twice with identical bytes. The two legacy builds send a single streamed body. The regression test checks the installed dependency and the deliveries for each path. Retire the scoped override once neither path needs it.
+The selectors include both the requested versions and their installed patches so npm 10 and 11 agree on a clean install. Retire the legacy selectors when no path needs them. The [issue #55](https://github.com/lanekingsbery/open-task-relay-public/issues/55) regression test resolves each parent's actual Miniflare, checks the installed clients and inspects every delivery.
+
+[Cloudflare fixed the original retry failure](https://github.com/cloudflare/workers-sdk/pull/16146) and later [removed the Undici 7 workaround when adopting Undici 8](https://github.com/cloudflare/workers-sdk/pull/17250). Forcing 7.30.1 on Miniflare 5.20261217.1 reintroduces the failure. With its declared 8.13.1, a known-length POST reaches the local Worker twice with identical bytes. The legacy build sends a single streamed body.
 
 ### October 2026 reproduction
 
