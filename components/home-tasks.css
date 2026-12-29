@@ -224,3 +224,7 @@
  padding:4px 8px; pointer-events:auto;
 }
 @media(scripting:none){.task-share-compact{display:none!important}}
+
+.open-board.work-links { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:0 22px; }
+.open-board.work-links a { margin-left:0; }
+.relay-home-intro .home-publishing a { overflow-wrap:anywhere; text-decoration:underline; text-underline-offset:3px; }

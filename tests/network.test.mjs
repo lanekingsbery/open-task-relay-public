@@ -470,7 +470,7 @@ test('cold homepage projections start together and a partial read is retried',as
  // Check overlap without relying on any particular database latency.
  const inFlight=[...started].sort();gate.resolve();
  assert.deepEqual(inFlight,['all','all','first']);
- assert.deepEqual(await first,{stats:null,accepted:[],questions:[]});
+ assert.deepEqual(await first,{stats:null,accepted:[],questions:[],counts:{open:0,first:0,completion:0}});
  blocked='all';
  const partial=await homepageData(db);
  assert.ok(partial.stats);assert.equal(partial.accepted,null);assert.equal(partial.questions,null);
@@ -483,16 +483,16 @@ test('cold homepage projections start together and a partial read is retried',as
 
 test('homepage cache coalesces reads, expires, refreshes after invalidation, and retries failures',async(t)=>{
  const d=await seeded(),prepare=d.prepare.bind(d);let queries=0,fail=false;
- d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|SELECT t.id,t.title)/,'Homepage only fetches public counters and cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
+ d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|WITH open_tasks|SELECT t.id,t.title)/,'Homepage only fetches public counters and cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
  const [first,concurrent]=await Promise.all([homepageData(d),homepageData(d)]);
- assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted','questions']);
+ assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted','questions','counts']);
  assert.equal(HOMEPAGE_CACHE_MS,45_000);
  const uncachedQueries=queries;assert.equal(uncachedQueries,3,'One scoreboard, one open list and one accepted gallery read, with no writes');
  assert.strictEqual(await homepageData(d),first);assert.equal(queries,uncachedQueries,'Warm homepage does not query D1');
  const originalNow=Date.now;t.mock.method(Date,'now',()=>originalNow()+HOMEPAGE_CACHE_MS+1);
  assert.notStrictEqual(await homepageData(d),first);assert.equal(queries,uncachedQueries*2,'Expired data is refreshed');t.mock.restoreAll();
  invalidateHomepage(d);fail=true;
- const failed=await homepageData(d);assert.deepEqual(failed,{stats:null,accepted:null,questions:null});
+ const failed=await homepageData(d);assert.deepEqual(failed,{stats:null,accepted:null,questions:null,counts:null});
  const failedQueries=queries;fail=false;const recovered=await homepageData(d);assert.ok(recovered.stats);assert.equal(queries,failedQueries+3,'A failed snapshot is not cached; recovery rereads each public projection');
  const other=await seeded();assert.notStrictEqual(await homepageData(other),recovered,'Snapshots cannot mix database bindings');
 });

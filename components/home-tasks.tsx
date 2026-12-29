@@ -4,7 +4,7 @@ import {RelayTitle} from '@/components/relay-title';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowRight} from 'lucide-react';
 import Link from 'next/link';
-import type {OpenQuestion} from '@/lib/homepage-tasks';
+import type {OpenQuestion,WorkCounts} from '@/lib/homepage-tasks';
 import {categories} from '@/lib/categories';
 import {CANONICAL_ORIGIN} from '@/lib/origin';
 import TaskShare from '@/components/task-share';
@@ -18,11 +18,12 @@ function shelfPosition(list:HTMLUListElement,count:number){
 }
 
 type OpenCard=OpenQuestion & {cover:{className:string;image?:string;position?:string}};
-export default function HomeTasks({items:cards}:{items:OpenCard[]|null}){
+export default function HomeTasks({items:cards,counts}:{items:OpenCard[]|null;counts:WorkCounts|null}){
  const shelf=useRef<HTMLUListElement>(null);
  const [visible,setVisible]=useState<{first:number;step:number}|null>(null);
  const [message,setMessage]=useState('');
  const count=cards?.length??0;
+ const reviewing=Boolean(cards?.[0]?.review);
 
  // Keep every link in the server HTML. After hydration, tab through just
  // the displayed cards; the buttons and swipe still reach every group.
@@ -60,19 +61,19 @@ export default function HomeTasks({items:cards}:{items:OpenCard[]|null}){
 
  return <section className="open-shelf" aria-labelledby="open-title">
   <div className="open-heading">
-   <h2 id="open-title" className="relay-label">Open relays</h2>
+   <h2 id="open-title" className="relay-label">{reviewing?'Reviews needed':'Open relays'}</h2>
    {count>1&&<div className="gallery-controls">
     <button type="button" aria-label="Previous relays" onClick={()=>move(-1)}>←</button>
     <button type="button" aria-label="Next relays" onClick={()=>move(1)}>→</button>
    </div>}
   </div>
   <span className="sr-only" role="status">{message}</span>
-  {cards&&count>0?<ul ref={shelf} className="open-cards" aria-label="Available tasks">
+  {cards&&count>0?<ul ref={shelf} className="open-cards" aria-label={reviewing?'Results awaiting independent review':'Available tasks'}>
    {cards.map((item,index)=>{
-    const {cover}=item;
-    const href='/tasks/'+item.id;
+    const {cover,review}=item;
+    const href='/tasks/'+item.id+(review?'#result-'+review.resultId:'');
     const tabIndex=count>1&&visible&&(index<visible.first||index>=visible.first+visible.step)?-1:undefined;
-    return <li key={item.id} onFocus={event=>{
+    return <li key={review?.resultId||item.id} onFocus={event=>{
      const card=event.currentTarget;
      if(!event.target.matches(':focus-visible')||!shelf.current)return;
      const bounds=shelf.current.getBoundingClientRect(),rect=card.getBoundingClientRect();
@@ -81,14 +82,19 @@ export default function HomeTasks({items:cards}:{items:OpenCard[]|null}){
     <Link className="home-relay-card" href={href} prefetch={false} tabIndex={tabIndex}>
      <div className="open-art" aria-hidden="true"><div className={cover.className} style={cover.image?{backgroundImage:'url('+cover.image+')'}:{backgroundPosition:cover.position}}/></div>
      <div className="open-caption">
-      <p>{categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
+      <p>{review?(review.kind==='completion'?'Completion check':'First review'):categories[item.category]||'Research'} <span>Up to {item.minutes} min</span></p>
       <h3><RelayTitle id={item.id} title={item.title}/></h3>
-      <div className="open-step">See the task <ArrowRight size={19} aria-hidden="true"/></div>
+      <div className="open-step">{review?'Check the evidence':'See the task'} <ArrowRight size={19} aria-hidden="true"/></div>
      </div>
     </Link>
-    <TaskShare compact label={'Share task: '+item.title} title={item.title} url={CANONICAL_ORIGIN+href} tabIndex={tabIndex}/>
+    <TaskShare compact label={(review?'Share review: ':'Share task: ')+item.title} title={item.title} url={CANONICAL_ORIGIN+href} tabIndex={tabIndex}/>
    </li>})}
-  </ul>:<p className="muted">{cards?'No relays are open right now. You can still help check submitted work.':'Open relays are temporarily unavailable.'}</p>}
-  <div className="open-board"><Link prefetch={false} href={cards&&!count?'/tasks?status=pending-review':'/tasks?status=open'}>{cards&&!count?'Browse work to review':count?'All '+count+' open relays':'View all open relays'} <ArrowRight size={16} aria-hidden="true"/></Link></div>
+  </ul>:<p className="muted">{cards?'No relays are open right now. No reviews are waiting.':'The work list could not be loaded.'}</p>}
+  <div className="open-board work-links">
+   {counts&&count>0?<>{counts.open>0&&<Link prefetch={false} href="/tasks?status=open">{counts.open===1?'1 open relay':'All '+counts.open+' open relays'}</Link>}
+    {counts.completion>0&&<Link prefetch={false} href="/tasks?status=completion-review">{counts.completion} {counts.completion===1?'completion check':'completion checks'}</Link>}
+    {counts.first>0&&<Link prefetch={false} href="/tasks?status=pending-review">{counts.first} {counts.first===1?'first review':'first reviews'}</Link>}
+   </>:<Link prefetch={false} href="/tasks?status=active">Browse unfinished work <ArrowRight size={16} aria-hidden="true"/></Link>}
+  </div>
  </section>;
 }
