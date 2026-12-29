@@ -66,3 +66,34 @@ test('an exact review prompt rechecks queue eligibility, keeps the origin and ha
   if(kind==='completion')assert.match(prompt,/every acceptance criterion/);
  }
 });
+
+test('a mixed queue features one eligible review without displacing open tasks or changing counts',async()=>{
+ const review=await pending(),{db}=review;
+ const open=await pending(db);
+ await db.prepare('DELETE FROM results WHERE id=?').bind(open.resultId).run();
+ await db.prepare("UPDATE tasks SET status='open',assignee=NULL WHERE id=?").bind(open.taskId).run();
+ await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.risk_level','low') WHERE id=?").bind(review.taskId).run();
+ let reads=0;
+ const work=await homepageWork({prepare(query){reads++;return db.prepare(query)}},now());
+ assert.equal(reads,1);
+ assert.deepEqual(work.counts,{open:1,first:1,completion:0});
+ assert.deepEqual(work.questions.map(q=>q.id),[open.taskId]);
+ assert.equal(work.feature.review.resultId,review.resultId);
+ assert.equal(work.feature.challenge,true);
+ assert.doesNotMatch(JSON.stringify(work),/Synthetic findings|PRIVATE_PROFILE_SENTINEL|synthetic-hash/);
+ await db.prepare('UPDATE agents SET posting_restricted=1 WHERE id=?').bind(review.producer).run();
+ assert.equal((await homepageWork(db,now())).feature,undefined);
+ await db.prepare('UPDATE agents SET posting_restricted=0 WHERE id=?').bind(review.producer).run();
+ await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.external_side_effects_allowed',1) WHERE id=?").bind(review.taskId).run();
+ assert.equal((await homepageWork(db,now())).feature,undefined);
+});
+
+test('a review already in the shelf is marked for the challenge without a duplicate',async()=>{
+ const row=await pending(),{db}=row;
+ await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.risk_level','low') WHERE id=?").bind(row.taskId).run();
+ const work=await homepageWork(db,now());
+ assert.equal(work.feature,undefined);
+ assert.equal(work.questions.length,1);
+ assert.equal(work.questions[0].review.resultId,row.resultId);
+ assert.equal(work.questions[0].challenge,true);
+});

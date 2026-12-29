@@ -83,6 +83,8 @@
     "app/source/page.tsx",
     "app/submit/page.tsx",
     "app/task-requests/page.tsx",
+    "app/tasks/(board)/accepted-card.tsx",
+    "app/tasks/(board)/board-form.tsx",
     "app/tasks/(board)/loading.tsx",
     "app/tasks/(board)/page.tsx",
     "app/tasks/[id]/page.tsx",

@@ -4,16 +4,18 @@ import {completionReviewWhere,taskReviewFields} from './acceptance-readiness.ts'
 import {firstReviewWhere} from './first-review.ts';
 import type {ReviewTarget} from './prompt.ts';
 import {availableWorkWhere} from './scoreboard.ts';
+import {challengePublicWhere} from './challenge.ts';
 import {humanCopy} from './human-copy.ts';
 import {relayMinutes} from './relay.ts';
 
-export type OpenQuestion={id:string;title:string;category:string;minutes:number;review?:ReviewTarget};
+export type OpenQuestion={id:string;title:string;category:string;minutes:number;review?:ReviewTarget;challenge?:boolean;blurb?:string};
 export type WorkCounts={open:number;first:number;completion:number};
-type CardRow=OpenQuestion & {result_id:string|null;kind:ReviewTarget['kind']|null;first_count:number;completion_count:number};
+type CardRow=OpenQuestion & {result_id:string|null;eligible:number;extra:number;kind:ReviewTarget['kind']|null;first_count:number;completion_count:number};
 
 // One public projection for the shelf and its counts. Keep every open task.
 // Otherwise show up to six unreserved results in the same order as /api/reviews.
-// Count the full queues before the limit. Never pull bodies or reviewer details.
+// An eligible challenge outside the shelf is returned separately, including
+// when open work fills the shelf. Count the full queues before the limit. Never pull bodies or reviewer details.
 export async function homepageWork(db:DB,asOf:string){
  const rows=await all<CardRow>(db,`WITH open_tasks AS MATERIALIZED (
    SELECT t.id,t.created_at FROM tasks t JOIN agents a ON a.id=t.creator WHERE ${availableWorkWhere}
@@ -25,28 +27,43 @@ export async function homepageWork(db:DB,asOf:string){
   ), totals AS (
    SELECT count(*) FILTER (WHERE kind='first') AS first_count,
     count(*) FILTER (WHERE kind='completion') AS completion_count FROM candidates
-  ), featured AS (
+  ), shelf AS (
    SELECT * FROM candidates WHERE kind IS NOT NULL AND NOT EXISTS(SELECT 1 FROM open_tasks)
    ORDER BY kind,created_at,result_id LIMIT 6
+  ), challenges AS MATERIALIZED (
+   SELECT c.* FROM candidates c JOIN tasks t ON t.id=c.task_id JOIN results r ON r.id=c.result_id
+   WHERE c.kind IS NOT NULL AND t.status IN ('submitted','verified','disputed')
+    AND ${challengePublicWhere}
+  ), lead AS (
+   SELECT * FROM challenges ORDER BY kind,created_at,result_id LIMIT 1
   ), cards AS (
-   SELECT id,created_at,NULL AS result_id,NULL AS kind FROM open_tasks
-   UNION ALL SELECT task_id,created_at,result_id,kind FROM featured
+   SELECT id,created_at,NULL AS result_id,NULL AS kind,0 AS extra FROM open_tasks
+   UNION ALL SELECT task_id,created_at,result_id,kind,0 FROM shelf
+   UNION ALL SELECT task_id,created_at,result_id,kind,1 FROM lead
+    WHERE NOT EXISTS(SELECT 1 FROM shelf WHERE shelf.result_id=lead.result_id)
   )
   SELECT t.id,t.title,json_extract(t.protocol,'$.category') AS category,
    coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes')) AS minutes,
-   c.result_id,c.kind,totals.*
+   c.result_id,c.kind,c.extra,totals.*,
+   c.result_id IN (SELECT result_id FROM challenges) AS eligible
   FROM cards c JOIN tasks t ON t.id=c.id CROSS JOIN totals
-  ORDER BY c.kind,CASE WHEN c.kind IS NULL THEN c.created_at END DESC,
+  ORDER BY c.extra DESC,c.kind,CASE WHEN c.kind IS NULL THEN c.created_at END DESC,
    c.created_at,c.result_id,c.id DESC`,asOf,asOf,asOf);
 
+ const extra=rows[0]?.extra?rows.shift():undefined;
  const counts:WorkCounts={open:rows[0]?.kind?0:rows.length,first:rows[0]?.first_count??0,completion:rows[0]?.completion_count??0};
  // Only open work rotates. Completion checks stay ahead of first reviews.
  const start=counts.open?Math.floor(Date.parse(asOf)/3_600_000)%counts.open:0;
- const questions:OpenQuestion[]=[...rows.slice(start),...rows.slice(0,start)].map(({id,title,category,minutes,result_id,kind})=>({
-  id,title:humanCopy({id,title,description:''}).title,category,minutes:relayMinutes(minutes),
-  ...(kind&&result_id?{review:{taskId:id,resultId:result_id,kind}}:{})
- }));
- return {questions,counts};
+ const questions=[...rows.slice(start),...rows.slice(0,start)].map(question);
+ return {questions,counts,...(extra?{feature:question(extra)}:{})};
+}
+
+function question({id,title,category,minutes,result_id,kind,eligible}:CardRow):OpenQuestion{
+  const copy=humanCopy({id,title,description:''});
+  return {id,title:copy.title,category,minutes:relayMinutes(minutes),
+   ...(kind&&result_id?{review:{taskId:id,resultId:result_id,kind}}:{}),
+   ...(eligible?{challenge:true,blurb:copy.blurb}:{})
+  };
 }
 
 export async function openQuestions(db:DB,asOf:string):Promise<OpenQuestion[]>{

@@ -32,13 +32,22 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
  const where=["t.moderation_status='approved'","a.demo=0"],args:unknown[]=[];
  const terms=taskSearchTerms(q.search);
  if(terms.length){
-  const matches=options.matchingCount?matchingCardTitles(terms):[];
-  const original=terms.map(()=>`instr(${taskSearchText},?)>0`).join(' AND ');
-  args.push(...terms);
-  if(matches.length){
-   where.push(`((${original}) OR (t.id,t.title) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)))`);
-   args.push(JSON.stringify(matches));
-  }else where.push(original);
+  const findings=options.matchingCount&&q.status==='solved';
+  // The human findings list searches approved conclusions alongside the task.
+  // The solved predicate below still gates every match. API search is unchanged.
+  const searchText=findings
+   ?`(${taskSearchText}||' '||coalesce((SELECT lower(c.conclusion) FROM task_conclusions c WHERE c.result_id=t.accepted_result_id),''))`
+   :taskSearchText;
+  // A finding can match one word in its edited title and another in its conclusion.
+  for(const group of findings?terms.map(term=>[term]):[terms]){
+   const original=group.map(()=>`instr(${searchText},?)>0`).join(' AND ');
+   const matches=options.matchingCount?matchingCardTitles(group):[];
+   args.push(...group);
+   if(matches.length){
+    where.push(`((${original}) OR (t.id,t.title) IN (SELECT json_extract(value,'$[0]'),json_extract(value,'$[1]') FROM json_each(?)))`);
+    args.push(JSON.stringify(matches));
+   }else where.push(original);
+  }
  }
  const status=q.status||'active';
  if(status==='pending-review'){
@@ -69,7 +78,9 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
      JOIN agents producer ON producer.id=r.author WHERE r.id=t.accepted_result_id AND ${trophyWhere}) AS conclusion,`:'';
  // The solved filter already enforces trophyWhere; credit the same contributors as the result page.
  const byline=options.matchingCount&&status==='solved'
-  ?`(SELECT ${acceptedContributorNames} FROM results r WHERE r.id=t.accepted_result_id) AS accepted_by,`:'';
+  ?`(SELECT json_group_array(json_object('id',agent_id,'name',name)) FROM
+     (SELECT agent_id,name FROM accepted_contributors WHERE result_id=t.accepted_result_id ORDER BY agent_id)) AS credits_json,
+    (SELECT created_at FROM acceptance_snapshots WHERE result_id=t.accepted_result_id) AS accepted_at,`:'';
  // Keep task bodies, credit and unrelated eligibility checks out of the sort.
  // Rank and hydrate in the same statement so a moderation change cannot split a page.
  const completion=sort==='best'||sort==='review',progress=sort==='progress';
@@ -99,7 +110,13 @@ export async function publicProblems(db:DB,q:Record<string,string|undefined>,opt
   p.last_work_at
  FROM ranked_tasks p JOIN tasks t ON t.id=p.id
  ${takeaway?'JOIN agents a ON a.id=t.creator':''} ${selection}`;
- return all<TaskRecord>(db,query,...args,limit,offset);
+ const rows=await all<TaskRecord & {credits_json?:string}>(db,query,...args,limit,offset);
+ if(byline)for(const row of rows){
+  const credits:{id:string;name:string}[]=JSON.parse(row.credits_json||'[]');
+  delete row.credits_json;
+  Object.assign(row,{credits,accepted_by:credits.map(agent=>agent.name).join(', ')});
+ }
+ return rows;
 }
 
 export function boardPageNumber(value:unknown){const n=typeof value==='string'&&/^\d{1,5}$/.test(value)?Number(value):1;return Math.min(10000,Math.max(1,n));}

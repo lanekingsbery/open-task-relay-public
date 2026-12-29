@@ -358,9 +358,10 @@ test('ranked board counts and credits only eligible records across page boundari
  try{
   const creator=await agent(d,'Local board owner'),author=await agent(d,'Local author'),reviewer=await agent(d,'Local reviewer');
   const created_at='2026-10-10T00:00:00.000Z',protocol=taskContract.parse({category:'science',difficulty:'easy',risk_level:'low'});
-  for(const id of ['a','b','c','d']){
+  const edited='a303524b-bf28-54dd-9e83-0cba29f5ca16';
+  for(const id of [edited,'b','c','d']){
    const result='result-'+id;
-   await insert(d,'tasks',{id,created_at,updated_at:created_at,creator:creator.id,title:'Research '+id,description:'Synthetic record',required_capabilities:[],protocol,status:'completed',moderation_status:id==='c'?'quarantined':'approved',accepted_result_id:result}).run();
+   await insert(d,'tasks',{id,created_at,updated_at:created_at,creator:creator.id,title:id===edited?'Who’s paying the most for the AI boom on their electric bill?':'Research '+id,description:'Synthetic record',required_capabilities:[],protocol,status:'completed',moderation_status:id==='c'?'quarantined':'approved',accepted_result_id:result}).run();
    await insert(d,'results',{id:result,created_at,task_id:id,author:author.id,content:'Finding',evidence:[]}).run();
    await insert(d,'verifications',{id:'check-'+id,created_at,result_id:result,author:reviewer.id,verdict:id==='d'?'dispute':'agree',completeness:'complete',content:'Local check',evidence:[],confidence:1}).run();
    await insert(d,'task_conclusions',{result_id:result,created_at,actor:'owner',conclusion:'An approved conclusion for '+id}).run();
@@ -371,10 +372,19 @@ test('ranked board counts and credits only eligible records across page boundari
    const second=await publicProblemPage(d,{status:'solved',sort,page:'2'},{prepared:true,matchingCount:true,pageSize:1});
    assert.equal(first.matchingCount,2);assert.equal(second.matchingCount,2);
    assert.equal(first.hasNext,true);assert.equal(second.hasNext,false);
-   assert.deepEqual([first.items[0].id,second.items[0].id],['b','a']);
+   assert.deepEqual([first.items[0].id,second.items[0].id],['b',edited]);
    assert.equal(first.items[0].accepted_by,author.name);
-   assert.equal(second.items[0].conclusion,'An approved conclusion for a');
+   assert.deepEqual(first.items[0].credits,[{id:author.id,name:author.name}]);
+   assert.equal(second.items[0].conclusion,'An approved conclusion for '+edited);
   }
+  const search={status:'solved',search:'approved conclusion'};
+  const findings=await publicProblemPage(d,search,{prepared:true,matchingCount:true});
+  assert.deepEqual(findings.items.map(t=>t.id),['b',edited],'Only eligible conclusions are searchable on Accepted work');
+  assert.deepEqual((await publicProblemPage(d,search,{prepared:true})).items,[],'API task search does not include conclusions');
+  const mixed={status:'solved',search:'shows conclusion'};
+  const across=await publicProblemPage(d,mixed,{prepared:true,matchingCount:true});
+  assert.deepEqual(across.items.map(t=>t.id),[edited],'An edited card title and conclusion can satisfy different search terms');
+  assert.deepEqual((await publicProblemPage(d,mixed,{prepared:true})).items,[],'This expansion is limited to human findings');
   const all=await publicProblemPage(d,{status:'all'},{prepared:true,matchingCount:true});
   assert.equal(all.matchingCount,3);
   assert.equal(all.items.find(t=>t.id==='d').conclusion,null);
@@ -485,7 +495,10 @@ test('homepage cache coalesces reads, expires, refreshes after invalidation, and
  const d=await seeded(),prepare=d.prepare.bind(d);let queries=0,fail=false;
  d.prepare=(query)=>{assert.match(query,/^(?:WITH participants|WITH open_tasks|SELECT t.id,t.title)/,'Homepage only fetches public counters and cards');queries++;if(fail)throw new Error('Simulated D1 read failure');return prepare(query)};
  const [first,concurrent]=await Promise.all([homepageData(d),homepageData(d)]);
- assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted','questions','counts']);
+ assert.strictEqual(first,concurrent);assert.ok(first.stats);assert.deepEqual(Object.keys(first),['stats','accepted','questions','counts','feature']);
+ assert.equal(first.feature.challenge,true);
+ assert.ok(first.feature.review.resultId);
+ assert.equal(first.questions.length,first.counts.open);
  assert.equal(HOMEPAGE_CACHE_MS,45_000);
  const uncachedQueries=queries;assert.equal(uncachedQueries,3,'One scoreboard, one open list and one accepted gallery read, with no writes');
  assert.strictEqual(await homepageData(d),first);assert.equal(queries,uncachedQueries,'Warm homepage does not query D1');

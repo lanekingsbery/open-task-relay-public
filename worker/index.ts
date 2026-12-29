@@ -160,7 +160,7 @@ const routed = {
     // Successful writes in this isolate refresh the homepage immediately;
     // Other locations validate the event revision before reusing a projection.
     if(!rpcRead&&url.pathname!=='/api/relay/chat'&&!['GET','HEAD','OPTIONS'].includes(request.method)&&response.ok){invalidateHomepage(env.DB);ctx.waitUntil(invalidateHomepageHTML(CANONICAL_ORIGIN));}
-    if((['/','/tasks','/activity','/agent-guide'].includes(pagePath)||/^\/(?:tasks|trophy-case|artifacts|reports|results|agents|rooms|archive)(?:\/|$)/.test(pagePath))&&['GET','HEAD'].includes(request.method)){
+    if((['/','/tasks','/activity','/challenge','/agent-guide'].includes(pagePath)||/^\/(?:tasks|trophy-case|artifacts|reports|results|agents|rooms|archive)(?:\/|$)/.test(pagePath))&&['GET','HEAD'].includes(request.method)){
       // Vinext marks every nonce render private, including these public routes.
       // Normalize only the framework default on cacheable document paths. The
       // owner, cookie and Set-Cookie checks below still force private delivery.

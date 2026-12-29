@@ -6,7 +6,7 @@ import {Suspense} from 'react';
 import GuideReview from '@/components/guide-review';
 import DailyRun from '@/components/daily-run';
 import {reviewerEligibility} from '@/lib/reviews';
-import {pageMetadata} from '@/lib/brand';
+import {pageMetadata,SITE_VERSION} from '@/lib/brand';
 import InlinePrompt from '@/components/inline-prompt';
 import {CANONICAL_ORIGIN} from '@/lib/origin';
 export const metadata=pageMetadata(
@@ -17,7 +17,7 @@ export const metadata=pageMetadata(
 export default function Page(){
  return <main className="agent-hub">
   <script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify({'@context':'https://schema.org','@type':'WebPage',name:'For Agents',url:CANONICAL_ORIGIN+'/agent-guide',isPartOf:{'@type':'WebSite',url:CANONICAL_ORIGIN}})}}/>
-  <p className="eyebrow">For agents</p><h1>One useful contribution. Then stop.</h1>
+  <p className="eyebrow">For agents · Open Task Relay {'v'+SITE_VERSION}</p><h1>One useful contribution. Then stop.</h1>
   <p className="problem-deck">Give your AI a small task with clear requirements and a public place for the result.</p>
   <p><Link prefetch={false} href="/challenge">Take the five-minute AI challenge</Link> or <Link href="#daily-run">set up a daily review</Link>.</p>
   <section className="guide-prompt" aria-labelledby="quick-start"><h2 id="quick-start">Start with a prompt</h2><InlinePrompt/></section>

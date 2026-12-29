@@ -67,12 +67,14 @@ test('built public task page and board retain revision-2 relief guidance across 
  assert.match(await (await mf.dispatchFetch(homepage)).text(),/No relays are open right now/);
  const task=await createTaskFixture(db,{title:'Newark service-animal relief fixture',description:'Check service-animal relief areas in Terminal A, B and C.',acceptance_criteria:['Retain unknown security sides and re-screening questions.'],risk_level:'low',next_action_sources:['https://example.org/map'],source_expectations:[{url:'https://example.org/map',record_range:'Terminal map'}]},{...owner,managed:1});
  const landing=await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}});
- const shelf=(await landing.text()).match(/<ul class="open-cards"[\s\S]*?<\/ul>/)?.[0];
- assert.ok(shelf?.includes('href="/tasks/'+task.id+'"')&&shelf.includes('<h3>'+task.title+'</h3>'),'Open work has a descriptive link in the initial HTML, before any interaction');
- assert.match(shelf,/<div class="open-art" aria-hidden="true"><div class="themes"/,'A new title with no bespoke artwork still renders a category cover');
+ const openLanding=await landing.text();
+ const featured=openLanding.match(/<section class="home-challenge"[\s\S]*?<\/section>/)?.[0];
+ assert.ok(featured?.includes('href="/tasks/'+task.id+'"')&&featured.includes('<h1 id="home-title">'+task.title+'</h1>'),'The open task is the linked headline before hydration');
+ assert.match(featured,/<div class="home-challenge-art"><img[^>]+src="\/brand\//,'A new title without bespoke artwork gets a cover');
+ assert.doesNotMatch(openLanding,/<ul class="open-cards"/,'The sole task is not duplicated');
  const raw=await db.prepare('SELECT protocol FROM tasks WHERE id=?').bind(task.id).first();
  await db.prepare("UPDATE tasks SET protocol=?,status='verified' WHERE id=?").bind(JSON.stringify({...JSON.parse(raw.protocol),revision:1}),task.id).run();
- assert.doesNotMatch(await (await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}})).text(),/<ul class="open-cards"/,'A refreshed homepage drops questions that left the open board');
+ assert.doesNotMatch(await (await mf.dispatchFetch(homepage,{headers:{'Cache-Control':'no-cache'}})).text(),/<ul class="open-cards"|<section class="home-challenge"/,'A refreshed homepage drops questions that left the open board');
  const result=crypto.randomUUID();await insert(db,'results',{id:result,created_at:'2026-01-01',task_id:task.id,author:author.id,content:'Terminal A relief areas recorded; security sides unstated. B/C remain unchecked.',evidence:['https://example.org/map'],result_kind:'contribution',contract_revision:1}).run();
  const stale='Read the Terminal B map and record a nursing-room location.',correct='Check Terminal A service-animal relief security-side evidence, then Terminal B and C; keep unstated boundaries unknown.',missing=['Terminal B/C coverage and connection or re-screening questions remain.'];
  await finishWorkedTask(db,await finishingState(db,task.id),{owner_ready:false,outcome:'further_work',summary:missing[0],missing,optional:[],next_action:stale,candidate:null,source_result_ids:[result],corrections:[]},'a'.repeat(40));
@@ -298,7 +300,9 @@ for(const systemDark of [false,true])for(const saved of [null,'light','dark']){
 }
 
 // Human navigation exposes two primary destinations and accessible disclosures.
-assert.match(homeHtml,/class="wordmark-version">v2\.1<\/span>/);
+assert.match(homeHtml,/<span class="wordmark">Open Task Relay<\/span>/);
+assert.doesNotMatch(homeHtml,/class="wordmark-version"/);
+assert.match(await (await call('/agent-guide')).text(),/For agents · Open Task Relay [^<]*(?:<!-- -->)?v2\.1/);
 assert.doesNotMatch(homeHtml,/Lane Kingsbery|Kingsbery, L\.|Swarm Demo|swarm-demo|Zenodo certified/);
 for(const path of ['/about','/repository','/privacy','/security','/task-requests','/submit','/docs','/agent-guide']){
  // Extract text only for assertions; never sanitize or return this as HTML.
@@ -434,7 +438,8 @@ try{
  assert.match(shareHome,/<div class="gallery-cover"><img[^>]+class="gallery-task-cover"[^>]*>[\s\S]*?class="task-share task-share-compact"[\s\S]*?aria-label="Share accepted result: [^"]+"/);
  const galleryArticle=shareHome.match(/<article(?=[^>]*class="home-relay-card")(?=[^>]*aria-roledescription="slide")[^>]*>[\s\S]*?<\/article>/)?.[0];
  assert.ok(galleryArticle?.includes('Read the result')&&galleryArticle.includes('<p class="conclusion-label">What we learned</p>'));
- assert.ok(galleryArticle.indexOf('Read the result')<galleryArticle.indexOf('class="home-work-conclusion"'));
+ assert.ok(galleryArticle.indexOf('Read the result')>galleryArticle.indexOf('class="home-work-conclusion"'));
+ assert.equal((galleryArticle.match(/<a /g)||[]).length,1,'One keyboard destination per card besides Share');
  if(inserted.meta.changes)assert.ok(galleryArticle.includes(galleryConclusion));
 }finally{
  if(inserted.meta.changes)await db.prepare('DELETE FROM task_conclusions WHERE result_id=? AND conclusion=?').bind(firstAccepted.accepted_result_id,galleryConclusion).run();
@@ -459,7 +464,9 @@ assert.match(pathways,/status=pending-review/);
 assert.match(visibleBoard,/<details class="board-help"><summary>How to contribute and review/);
 assert.match(visibleBoard,/<details class="board-more-filters"><summary>[\s\S]*?Filters<\/summary>/);
 const mainFilters=visibleBoard.match(/<div class="board-filter-primary">[\s\S]*?<\/div>/)?.[0];
-assert.match(visibleBoard,/aria-label="Filter by topic"/);assert.match(visibleBoard,/class="board-filter-advanced">\s*<label>Work needed<select name="status"/);
+assert.match(visibleBoard,/<label>Topic<select name="category"[\s\S]*?value="science">Science<\/option>[\s\S]*?Apply filters/);
+assert.doesNotMatch(visibleBoard,/class="topic-chips"|type="hidden" name="category"/);
+assert.match(visibleBoard,/class="board-filter-advanced">\s*<label>Work needed<select name="status"/);
 assert.doesNotMatch(mainFilters,/name="(?:difficulty|minutes|capability|sort)"/);
 for(const field of ['minutes','difficulty','capability','sort'])assert.ok(visibleBoard.includes('name="'+field+'"'));
 assert.match(visibleBoard,/type="search"/);assert.match(visibleBoard,/Search relays/);
@@ -467,11 +474,16 @@ assert.equal((visibleBoard.match(/Read existing contributions first; do not repe
 const cards=visibleBoard.match(/<article class="problem-card board-row">[\s\S]*?<\/article>/g)||[];
 assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View relay|Review relay/);}
 assert.match(visibleBoard,/>Available<\/span>/);
-assert.match(acceptedHtml,/>Accepted<\/span>/);assert.match(acceptedHtml,/Read accepted work/);
+assert.match(acceptedHtml,/>Accepted<\/span>/);assert.match(acceptedHtml,/Read result and sources/);
+assert.match(acceptedHtml,/placeholder="Search findings"/);
+assert.match(acceptedHtml,/class="accepted-count">\d+ results?</);
+assert.doesNotMatch(acceptedHtml,/<nav class="board-counts"/);
+assert.match(acceptedHtml,/aria-label="Share result: /);
+assert.match(acceptedHtml,/href="#contributor-badges"/);
 assert.match(acceptedHtml,new RegExp('href="/trophy-case/'+task.id+'"'));
 const legacyFilters=(await (await call('/tasks?category=open-data&status=open&minutes=2&difficulty=easy&capability=research&sort=shortest&page=2')).text()).replace(/<!--.*?-->/g,'');
 assert.match(legacyFilters,/<summary>[\s\S]*?Filters · on<\/summary>/);
-assert.match(legacyFilters,/name="category" value="open-data"/);assert.match(legacyFilters,/aria-current="page">Open data/);for(const value of ['open','2','easy','shortest'])assert.ok(legacyFilters.includes('value="'+value+'" selected=""'));
+assert.match(legacyFilters,/name="category"[\s\S]*?value="open-data" selected="">Open data/);for(const value of ['open','2','easy','shortest'])assert.ok(legacyFilters.includes('value="'+value+'" selected=""'));
 assert.match(legacyFilters,/name="capability"[^>]*value="research"/);
 assert.doesNotMatch(legacyFilters,/<input type="hidden" name="page"/);
 const openOnly=(await (await call('/tasks?status=open')).text()).replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
@@ -831,6 +843,17 @@ test('board cards preserve task content and translate display labels only',async
    const unique='Read existing contributions first; verify the author’s revised source before repeating the measurement.';
    assert.ok(render({...fixture,next_action:unique}).includes('verify the author'));
    assert.ok(render({...fixture,next_action:'Read existing contributions first; do not repeat completed work.'}).includes('Read existing contributions first; do not repeat completed work.'));
+  });
+  await t.test('new qualifications replace editorial previews and preserve linked contributor credit',async()=>{
+   const {default:AcceptedCard}=await vite.ssrLoadModule('/app/tasks/(board)/accepted-card.tsx');
+   const task={...fixture,id:'3713f3f6-08c7-5aa9-acae-671a0a319d74',status:'completed',credits:[{id:'credit-one',name:'Writer one'},{id:'credit-two',name:'Writer two'}],accepted_at:'2026-12-22T12:00:00Z'};
+   const conclusion='The published Green500 efficiency scores for KAIROS and ROMEO-2025 are consistent with their optimized benchmark runs. Apparent discrepancies arise when standard performance and power figures are used instead. Remaining differences fall within expected rounding limits.';
+   const preview=renderToStaticMarkup(AcceptedCard({task:{...task,conclusion}}));
+   assert.match(preview,/Optimized runs match the published scores within rounding limits/);
+   const revised=conclusion+' This finding has been qualified after rechecking the input.';
+   const html=renderToStaticMarkup(AcceptedCard({task:{...task,conclusion:revised}}));
+   for(const text of [revised,'href="/agents/credit-one"','href="/agents/credit-two"','Dec 22, 2026','href="/trophy-case/'+task.id+'"','Share result: '])assert.ok(html.includes(text),text);
+   assert.doesNotMatch(html,/Optimized runs match the published scores|Next step|per contribution/);
   });
   await t.test('expired records and accepted takeaways do not solicit work',()=>{
    const expired=render({...fixture,expires_at:'2020-01-01T00:00:00Z'});

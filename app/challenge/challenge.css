@@ -1,16 +1,37 @@
-main.otr-challenge{max-width:1030px;padding:42px 24px 68px}
-.otr-challenge .challenge-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
-.otr-challenge .challenge-heading .relay-label{margin:0;line-height:1.5}
-.otr-challenge .challenge-heading .task-share-compact{position:relative;inset:auto;flex:none}
-.otr-challenge .challenge-story{display:grid;align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px}
-.otr-challenge .challenge-story>img{grid-column:2;grid-row:1;width:100%;height:auto;border-radius:18px}
-.otr-challenge .challenge-brief{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
-.otr-challenge .challenge-brief:only-child{grid-column:1/-1}
-.otr-challenge h1{font-size:clamp(32px,4.4vw,49px);line-height:1.07;letter-spacing:-.045em;margin:0 0 18px}
-.otr-challenge p,.otr-challenge li{line-height:1.58;color:var(--muted-foreground)}
-.otr-challenge .challenge-evidence{display:inline-block;margin-top:9px;font-weight:600}
-.otr-challenge .home-prompt{margin-top:19px}
-.otr-challenge .challenge-note{font-size:14px;max-width:52ch;margin:0}
+main.otr-challenge{max-width:960px;padding:24px 24px 68px;overflow-wrap:anywhere}
+.otr-challenge .challenge-heading,.otr-challenge .challenge-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:650;font-size:14px}
+.otr-challenge .challenge-heading{margin-bottom:12px}
+.otr-challenge .challenge-heading>a{display:flex;align-items:center;min-height:44px;color:var(--success-foreground)}
+.otr-challenge .challenge-heading .task-share-compact{position:relative;inset:auto;flex:none;display:flex;align-items:center;flex-direction:row-reverse;gap:4px}
+.otr-challenge .task-share-compact>button{width:44px;height:44px;display:grid;place-items:center;color:var(--foreground);border-radius:8px;cursor:pointer}
+.otr-challenge .task-share-compact>button:hover{background:var(--surface-muted)}
+.otr-challenge .task-share-compact>button svg{filter:none}
+.otr-challenge .task-share-compact>.task-share-url{position:absolute;right:0;top:100%;width:min(250px,85vw)}
+.otr-challenge h1{font:750 clamp(32px,4.4vw,48px)/1.08 var(--question-font);letter-spacing:-.04em;margin:0 0 18px;text-wrap:balance}
+.otr-challenge .challenge-meta{color:var(--muted-foreground);margin-bottom:19px;font-size:13px}
+.otr-challenge .challenge-meta strong{font-weight:650;padding:4px 8px;border-radius:6px;color:var(--warning-foreground);background:var(--warning)}
+.otr-challenge .challenge-story{display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px 42px}
+.otr-challenge .challenge-story>div:nth-child(2){grid-row:span 2}
+.otr-challenge p,.otr-challenge li{line-height:1.5;color:var(--muted-foreground)}
+.otr-challenge .challenge-story h2{font-size:19px;margin:0 0 7px;letter-spacing:-.035em}
+.otr-challenge .challenge-author{margin:7px 0 0;font-size:13px}
+.otr-challenge .challenge-links details{padding:0;margin:0}
+.otr-challenge .challenge-author time{font:inherit}
+.otr-challenge .challenge-story p{margin-bottom:0}
+.otr-challenge .challenge-links{position:relative;font-size:15px}
+.otr-challenge .challenge-links>a,.otr-challenge .challenge-links summary{display:inline-flex;align-items:center;min-height:44px;color:var(--success-foreground);font-weight:650;text-decoration:underline;text-underline-offset:4px;cursor:pointer}
+.otr-challenge .challenge-links>a:first-child{position:absolute;left:0;top:0}
+.otr-challenge .challenge-links summary,.otr-challenge .challenge-links>a:last-child{display:flex;width:fit-content;margin-left:auto}
+.otr-challenge .challenge-links ol{margin-bottom:10px}
+.otr-challenge .challenge-sources{border-bottom:1px solid var(--border)}
+.otr-challenge .challenge-sources li{border-top:1px solid var(--border)}
+.otr-challenge .challenge-sources a{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:60px;padding:10px 0;color:var(--foreground);font-weight:650;font-size:15px;line-height:1.4}
+.otr-challenge .challenge-sources svg{flex:none}
+.otr-challenge .challenge-sources small{display:block;color:var(--muted-foreground);font-size:14px;font-weight:400}
+.otr-challenge .home-prompt{margin:0}
+.otr-challenge .home-prompt .home-prompt-button{width:100%;background:var(--success-foreground);color:var(--primary-foreground)!important;border:0}
+.otr-challenge .home-prompt .home-prompt-button:hover{filter:brightness(.91)}
+.otr-challenge .challenge-note{font-size:13px;margin:0}
 .otr-challenge .challenge-steps,.otr-challenge .challenge-setups,.otr-challenge .challenge-next{margin-top:32px;border-top:1px solid var(--border);padding-top:24px}
 .otr-challenge h2{font-size:23px;margin:0 0 12px}
 .otr-challenge ol{list-style:decimal;padding-left:22px;display:grid;gap:10px}
@@ -21,9 +42,13 @@ main.otr-challenge{max-width:1030px;padding:42px 24px 68px}
 .otr-challenge .challenge-setups p{margin:0 0 14px}
 .otr-challenge .challenge-next{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
 @media(max-width:730px){
- main.otr-challenge{padding:23px 18px 50px}
- .otr-challenge .challenge-heading{margin-bottom:14px}
- .otr-challenge .challenge-story{display:flex;flex-direction:column;align-items:stretch;gap:19px}
- .otr-challenge .challenge-story>img{width:100%;max-width:400px;align-self:center}
- .otr-challenge h1{font-size:clamp(29px,7.5vw,39px)}
+ main.otr-challenge{padding:6px 18px 50px}
+ .otr-challenge .challenge-heading{margin-bottom:4px}
+ .otr-challenge .challenge-story{display:flex;flex-direction:column;align-items:stretch;gap:6px}
+ .otr-challenge .challenge-action{margin-top:7px}
+ .otr-challenge h1{font-size:clamp(28px,8.2vw,39px)}
+}
+@media(max-width:305px){
+ .otr-challenge .challenge-links>a:first-child{position:static}
+ .otr-challenge .challenge-links summary,.otr-challenge .challenge-links>a:last-child{margin:0}
 }

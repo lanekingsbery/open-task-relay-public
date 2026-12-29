@@ -1,17 +1,6 @@
 /* Task discovery and public records share the site's existing color tokens. */
 .task-board .page-greeting{align-items:center;justify-content:space-between;flex-wrap:wrap}
 .task-board .board-suggestion{display:inline-flex;align-items:center;min-height:44px;font-size:var(--type-control);color:var(--muted-foreground);text-decoration:underline;text-underline-offset:4px}
-.task-board .topic-explorer{margin:24px 0 30px}
-.topic-label{display:block;font-size:14px;font-weight:600;margin-bottom:10px}
-.topic-chips{display:flex;gap:8px;flex-wrap:wrap}
-.topic-chips :is(a,span){display:inline-flex;align-items:center;border:1px solid var(--border);border-radius:999px;padding:8px 13px;font-size:13px;line-height:1.35;min-height:40px;background:var(--surface);color:var(--foreground);text-decoration:none}
-.topic-chips a:hover{border-color:var(--border-strong);background:var(--surface-muted)}
-.topic-chips [aria-current=page]{background:var(--success);color:var(--success-foreground);border-color:var(--border-strong);font-weight:600}
-.topic-explorer p{font-size:14px;color:var(--muted-foreground);margin:12px 0 0}
-.topic-explorer p a{text-decoration:underline;text-underline-offset:3px}
-.task-board .more-topics{margin:4px 0 0;padding:0;border:0}
-.more-topics summary{width:fit-content;min-height:40px;padding:10px 0;font-size:13px;color:var(--muted-foreground)}
-.more-topics[open] .topic-chips{margin:4px 0 12px}
 .task-board .board-list{border:0;border-radius:0;background:transparent;gap:12px;overflow:visible}
 .task-board .problem-card.board-row{padding:24px;border:1px solid var(--border);border-radius:16px;background:var(--surface);gap:24px;grid-template-columns:minmax(0,1fr) 172px}
 .task-board .board-row:focus-within{border-color:var(--border-strong)}
@@ -49,7 +38,7 @@
 .evidence-bundle .record-details>summary{font-size:17px}
 .evidence-bundle .record-details{border-top:1px solid var(--border);padding-top:20px}
 .evidence-bundle :is(#learned-title,#sources-title,#verification-title,#review-record,#technical-details){scroll-margin-top:24px}
-@media(max-width:620px){.task-board .problem-card.board-row{grid-template-columns:1fr;padding:20px;gap:18px}.task-board .board-secondary{display:flex;flex-direction:row;justify-content:space-between;align-items:center;width:100%}.task-board .board-secondary .card-link{margin:0}.task-board .board-secondary .leg-time{font-size:14px}.task-board .leg-time small{display:block;margin-left:0}.task-board .board-row h2{font-size:20px}.topic-chips{gap:7px}.topic-chips :is(a,span){padding:8px 11px;font-size:12px}.badge-guide{padding:20px}.readable-result{font-size:16px}.evidence-bundle .result-navigation{gap:12px 16px}}
+@media(max-width:620px){.task-board .problem-card.board-row{grid-template-columns:1fr;padding:20px;gap:18px}.task-board .board-secondary{display:flex;flex-direction:row;justify-content:space-between;align-items:center;width:100%}.task-board .board-secondary .card-link{margin:0}.task-board .board-secondary .leg-time{font-size:14px}.task-board .leg-time small{display:block;margin-left:0}.task-board .board-row h2{font-size:20px}.badge-guide{padding:20px}.readable-result{font-size:16px}.evidence-bundle .result-navigation{gap:12px 16px}}
 
 /* Queue shortcuts stay visible when the filter panel is closed. */
 main.task-board .page-greeting{max-width:none;width:100%;display:flex;flex-direction:row;align-items:center;justify-content:space-between;margin:0;gap:8px}
@@ -174,3 +163,54 @@ main.task-board .board-filters{position:relative;padding:0;margin:0 0 26px;borde
 
 :is(.accepted-cover-thumbnail,.relay-cover-thumbnail){display:block;width:100%;max-width:172px;height:auto;aspect-ratio:1200/630;object-fit:cover;border-radius:8px}
 @media(max-width:620px){.task-board .board-secondary:has(:is(.accepted-cover-thumbnail,.relay-cover-thumbnail)){flex-wrap:wrap}:is(.accepted-cover-thumbnail,.relay-cover-thumbnail){max-width:104px}}
+
+/* Accepted work keeps the answer, credit and source link together. */
+.task-board .board-more-filters .board-suggestion{margin-left:16px}
+.accepted-board .accepted-count{font-size:15px;color:var(--success-foreground)}
+main.accepted-board .board-filters{margin:20px 0}
+.accepted-board .accepted-entry{
+ display:grid;grid-template-columns:minmax(0,1fr) 172px;align-items:center;gap:24px;
+ background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px 24px 14px;overflow-wrap:anywhere
+}
+.accepted-entry .accepted-meta,.accepted-entry .accepted-actions{
+ display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.accepted-entry .accepted-meta{font-size:14px;font-weight:600;color:var(--muted-foreground);width:fit-content;gap:14px}
+.accepted-entry h2{font:700 24px/1.15 var(--question-font);letter-spacing:-.032em;margin:10px 0;text-wrap:pretty;max-width:58ch}
+.accepted-entry h2 a:hover,.accepted-entry .accepted-credit a,.accepted-actions>.accepted-read{text-decoration:underline;text-underline-offset:3px}
+.accepted-entry p{font-size:16px;line-height:1.5;margin:8px 0;max-width:80ch}
+.accepted-entry .accepted-credit{font-size:14px;color:var(--muted-foreground);margin:10px 0 4px}
+.accepted-entry .accepted-credit:empty{display:none}
+.accepted-entry .accepted-actions{flex-wrap:wrap;gap:0}
+.accepted-actions>.accepted-read{display:inline-block;padding:11px 0;min-height:44px;font-size:15px;font-weight:650;color:var(--success-foreground)}
+.accepted-actions .task-share-compact{position:relative;margin-left:auto}
+.accepted-actions .task-share-compact button{display:grid;place-items:center;color:var(--foreground);background:transparent;border:none;border-radius:8px;width:44px;height:44px;cursor:pointer}
+.accepted-actions .task-share-compact button svg{filter:none;width:18px;height:18px}
+.accepted-actions .task-share-compact button:hover{background:var(--success)}
+.accepted-actions .task-share-compact button:focus-visible{outline:2px solid var(--foreground);outline-offset:1px;box-shadow:none}
+.accepted-actions .task-share-status:not(:empty):not(.sr-only){position:absolute;right:0;bottom:100%;white-space:nowrap;background:var(--foreground);color:var(--background);padding:4px 8px;border-radius:6px}
+.accepted-actions .task-share-compact .task-share-url{width:100%;min-height:44px}
+@media(scripting:none){.accepted-actions .task-share-compact{display:none}}
+@media(max-width:700px){
+ main.accepted-board{padding-top:20px}
+ .accepted-board .page-greeting h1{font-size:clamp(25px,7.5vw,30px)}
+ .accepted-board .accepted-entry{grid-template-columns:minmax(0,1fr);padding:16px 17px 8px}
+ .accepted-entry .accepted-cover-thumbnail{display:none}
+ .accepted-entry .accepted-meta{width:100%;font-size:13px;text-align:right}
+ .accepted-entry h2{font-size:22px;margin:10px 0}
+ .accepted-entry p{font-size:15px;line-height:1.45}
+ .accepted-entry .accepted-actions{margin-right:-8px}
+}
+
+.accepted-board .accepted-entry{position:relative}
+.accepted-meta .badge{flex:none;white-space:nowrap}
+.accepted-entry h2 a::after{content:'';position:absolute;inset:0;z-index:1}
+.accepted-entry:has(h2 a:focus-visible){outline:3px solid var(--ring);outline-offset:3px}
+.accepted-entry .accepted-credit a,.accepted-entry .task-share-compact{position:relative;z-index:2}
+.task-board .board-totals-note{color:var(--muted-foreground);font-size:14px;margin:0 0 8px}
+
+/* Give the search label its own line on narrow phones. */
+@media(max-width:369px){
+ .task-board .board-filters .board-filter-primary{max-width:none}
+ .task-board .board-filters .board-more-filters>summary{position:static;margin-top:8px;width:100%}
+}
