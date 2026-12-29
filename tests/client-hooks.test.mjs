@@ -128,16 +128,11 @@ test('the chart relay italicizes the album title without changing unrelated titl
 const shareCover=()=>null;
 const galleryImports={'@/components/relay-title':{renderRelayTitle},'next/link':()=>null,'@/lib/activity-date':{activityDate},'@/lib/origin':{CANONICAL_ORIGIN:'https://opentaskrelay.org'},'@/components/task-share':{default:shareCover},'lucide-react':{ArrowRight:()=>null}};
 function galleryEnvironment(){
- const window=eventTarget(),document={...eventTarget(),hidden:false},motion={...eventTarget(),matches:false},storage=new Map(),timers=new Map(),observers=[];let nextTimer=0;
- class IntersectionObserver{
-  constructor(callback){this.callback=callback;this.disconnected=false;observers.push(this)}
-  observe(){}
-  disconnect(){this.disconnected=true}
- }
- return {window,document,motion,storage,timers,get observer(){return observers.at(-1)},globals:{window,document,IntersectionObserver,matchMedia:()=>motion,
+ const window=eventTarget(),storage=new Map(),timers=new Map();
+ return {window,storage,timers,globals:{window,
   sessionStorage:{getItem:key=>storage.get(key)||null,setItem:(key,value)=>storage.set(key,value)},
-  setTimeout:(callback,delay)=>{const id=++nextTimer;timers.set(id,{callback,delay});return id},clearTimeout:id=>timers.delete(id),
- },rotate(){const [id,timer]=[...timers][0]||[];assert.ok(timer,'Expected an automatic rotation timer');assert.equal(timer.delay,15000);timers.delete(id);timer.callback()}};
+  setTimeout:(callback,delay)=>timers.set(callback,delay),clearTimeout:id=>timers.delete(id),
+ }};
 }
 
 test('fresh gallery keeps the server slide, links every accepted title and avoids speculative reads',()=>{
@@ -151,9 +146,9 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  const titles=directory(),links=descendants(titles).filter(node=>node.props?.href);
  assert.deepEqual(links.map(node=>node.props.href),items.map(item=>'/trophy-case/'+item.id));
  assert.deepEqual(links.map(text),items.map(item=>item.title));
- assert.ok(descendants(harness.tree).filter(node=>node.props?.href).every(node=>node.props.prefetch===false));
+ assert.ok(descendants(harness.tree).filter(node=>node.props?.href).every(node=>node.type==='a'||node.props.prefetch===false));
  assert.equal(text(find(harness.tree,node=>node.props?.href==='/tasks?status=solved' )).trim(),'All accepted work');
- harness.tree.props.ref.current={};harness.flush();
+ harness.flush();
  assert.equal(slides()[0].key,items[0].id);
  assert.equal(find(slides()[0],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items[0].id);
  assert.equal(environment.storage.get('otr-accepted-gallery'),items[0].id);
@@ -162,7 +157,8 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  assert.match(text(conclusion()),/What we learned.*Finding 0/);
  assert.match(text(slides()[1]),/What we learned.*Finding 1/);
  assert.equal(find(slides()[1],node=>node.type===shareCover).props.url,'https://opentaskrelay.org/trophy-case/'+items[1].id);
- assert.ok(slides()[0].props.children.indexOf(conclusion())>slides()[0].props.children.findIndex(node=>node?.props?.className==='open-caption'));
+ assert.equal(descendants(slides()[0]).filter(node=>node.props?.href).length,1);
+ assert.ok(slides()[0].props.children.indexOf(conclusion())>slides()[0].props.children.findIndex(node=>node?.type==='h3'));
  find(harness.tree,node=>node.props?.['aria-label']==='Previous accepted result').props.onClick();
  harness.render();harness.flush();
  assert.deepEqual(slides().map(slide=>slide.key),[items.at(-1),...items.slice(0,2)].map(item=>item.id));
@@ -178,39 +174,33 @@ test('fresh gallery keeps the server slide, links every accepted title and avoid
  harness.unmount();
 });
 
-test('gallery remembers its next result and pauses rotation for interaction, motion and visibility',()=>{
- const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
+test('gallery position changes manually and survives hydration, touch release and refreshed data',()=>{
+ const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','two');
  const items=['one','two','three'].map(id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null}));
  const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
  const selected=()=>find(harness.tree,node=>node.type==='article'&&!node.props.hidden).key;
  const settle=()=>{harness.render();harness.flush()};
- harness.render({items});assert.equal(selected(),'one','The initial hydration snapshot must match the first server-rendered card');harness.tree.props.ref.current={};harness.flush();assert.equal(selected(),'two');assert.equal(environment.storage.get('otr-accepted-gallery'),'two');
- harness.replayEffects();assert.equal(selected(),'two','Replaying mount subscriptions must not skip a second accepted result');
- environment.observer.callback([{isIntersecting:true}]);settle();assert.equal(environment.timers.size,1);
- environment.rotate();settle();assert.equal(selected(),'three');assert.equal(environment.storage.get('otr-accepted-gallery'),'three');
- find(harness.tree,node=>node.props?.['aria-label']==='Next accepted result').props.onClick();settle();assert.equal(selected(),'one');
- harness.tree.props.onPointerEnter({pointerType:'mouse'});settle();assert.equal(environment.timers.size,0);
- harness.tree.props.onPointerLeave();settle();assert.equal(environment.timers.size,1);
- harness.tree.props.onFocusCapture();settle();assert.equal(environment.timers.size,0);
- harness.tree.props.onBlurCapture({currentTarget:{contains:()=>false},relatedTarget:null});settle();assert.equal(environment.timers.size,1);
+ harness.render({items});assert.equal(selected(),'one','Hydration starts at the server snapshot');
+ harness.flush();assert.equal(selected(),'two');harness.replayEffects();assert.equal(selected(),'two');
+ assert.equal(environment.timers.size,0);
+ const position=()=>find(harness.tree,node=>node.props?.className==='gallery-position');
+ assert.equal(position().props['aria-live'],'polite');
+ find(harness.tree,node=>node.props?.['aria-label']==='Next accepted result').props.onClick();settle();
+ assert.equal(selected(),'three');assert.equal(environment.storage.get('otr-accepted-gallery'),'three');
  const body=()=>find(harness.tree,node=>node.props?.className==='gallery-body');
- body().props.onPointerDown({pointerType:'touch',clientX:100,clientY:20});settle();assert.equal(environment.timers.size,0);assert.equal(environment.window.count('pointerup'),1);
- environment.window.emit('pointerup');settle();assert.equal(environment.timers.size,1);assert.equal(environment.window.count('pointerup'),0);
- environment.motion.matches=true;environment.motion.emit('change');settle();assert.equal(environment.timers.size,0);
- environment.motion.matches=false;environment.motion.emit('change');environment.document.hidden=true;environment.document.emit('visibilitychange');settle();assert.equal(environment.timers.size,0);
- environment.document.hidden=false;environment.document.emit('visibilitychange');settle();assert.equal(environment.timers.size,1);
- harness.render({items:items.map(item=>({...item,title:item.title+' refreshed'}))});harness.flush();assert.equal(selected(),'one','A refreshed array with the same ordered IDs must retain the selected result');
- harness.unmount();assert.equal(environment.timers.size,0);assert.equal(environment.motion.count('change'),0);assert.equal(environment.document.count('visibilitychange'),0);assert.equal(environment.observer.disconnected,true);
+ body().props.onPointerDown({pointerType:'touch',clientX:100,clientY:20});settle();assert.equal(environment.window.count('pointerup'),1);
+ environment.window.emit('pointerup');settle();assert.equal(environment.window.count('pointerup'),0);
+ harness.render({items:items.map(item=>({...item,title:item.title+' refreshed'}))});harness.flush();assert.equal(selected(),'three');
+ harness.unmount();assert.equal(environment.timers.size,0);
 });
 
-test('gallery snapshot changes preserve interaction pauses and handle single, empty and unavailable results',()=>{
+test('gallery snapshot changes preserve selection and handle single, empty and unavailable results',()=>{
  const environment=galleryEnvironment();environment.storage.set('otr-accepted-gallery','one');
  const card=id=>({id,title:id,author:'Synthetic author',excerpt:'Synthetic accepted result',acceptedAt:null});
  const harness=componentHarness('components/accepted-gallery.tsx',{globals:environment.globals,imports:galleryImports});
- harness.render({items:['one','two','three'].map(card)});harness.tree.props.ref.current={};harness.flush();environment.observer.callback([{isIntersecting:true}]);harness.render();harness.flush();
- harness.tree.props.onFocusCapture();harness.render();harness.flush();
+ harness.render({items:['one','two','three'].map(card)});harness.flush();
  harness.render({items:['three','two','one'].map(card)});harness.flush();
- assert.equal(environment.timers.size,0,'A new snapshot must preserve the focus pause');
+ assert.equal(environment.timers.size,0);
  assert.equal(find(harness.tree,node=>node.type==='article'&&!node.props.hidden).key,'one');
  harness.render({items:[card('only')]});harness.flush();assert.equal(environment.storage.get('otr-accepted-gallery'),'only');assert.equal(descendants(harness.tree).filter(node=>node.type==='article'&&!node.props.hidden).length,1);
  harness.render({items:[]});harness.flush();assert.match(text(harness.tree),/Accepted results will appear here/);assert.equal(environment.storage.get('otr-accepted-gallery'),'only','Empty results must not erase the previous stored result');
@@ -227,7 +217,8 @@ test('a gallery swipe does not also activate the cover share button',()=>{
  body.props.onPointerDown({pointerType:'touch',clientX:150,clientY:20});
  body.props.onPointerUp({clientX:40,clientY:20});
  let prevented=0,stopped=0;
- const click={preventDefault(){prevented++},stopPropagation(){stopped++}};
+ const click={detail:1,preventDefault(){prevented++},stopPropagation(){stopped++}};
+ body.props.onClickCapture({...click,detail:0});assert.equal(prevented,0);
  body.props.onClickCapture(click);assert.equal(prevented,1);assert.equal(stopped,1);
  body.props.onClickCapture(click);assert.equal(prevented,1);assert.equal(stopped,1);
  harness.render();assert.equal(find(harness.tree,node=>node.type==='article').key,'two');

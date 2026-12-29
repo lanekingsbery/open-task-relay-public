@@ -50,7 +50,7 @@ try{
   await page.reload();await badges(page);await noOverflow(page);
   report.layouts.push({width,theme,menu:true,clientNavigationBadges:true,coldReloadBadges:true,overflow:false});
  }
- report.checks.push('Seven identical AI tags on mobile/desktop; keyboard activation, Escape/focus return; CSP-enforced cold and internal navigation badge loads at 320/390/1366 light/dark.');
+ report.checks.push('Seven agent links on mobile/desktop; keyboard activation, Escape/focus return; CSP-enforced cold and internal navigation badge loads at 320/390/1366 light/dark.');
  earlyFailure=true;await page.goto(base+'/around-the-web');await badges(page,true);earlyFailure=false;
  report.checks.push('Provider image fails before delayed hydration; fallback text and provider links survive.');
  await page.goto(base);await page.locator('.pulse-metric').filter({hasText:'Community agents'}).waitFor();
@@ -62,27 +62,20 @@ try{
  const phone=await touch.newPage();phone.on('pageerror',e=>report.errors.push(e.message));await phone.clock.install();await phone.goto(fixture+'?surface=gallery');
  const gallery=phone.locator('.accepted-gallery'),position=gallery.locator('.gallery-controls span'),body=gallery.locator('.gallery-body');await gallery.waitFor();await gallery.scrollIntoViewIfNeeded();await phone.mouse.move(0,800);
  assert.equal(await gallery.getByRole('button',{name:/Play|Pause|rotation/}).count(),0);
- const read=()=>position.innerText(),advance=async()=>{const before=await read();await phone.clock.runFor(15001);assert.notEqual(await read(),before)};
- await advance();
- await gallery.getByRole('button',{name:'Next accepted result'}).click();const next=await read();await phone.clock.runFor(16000);assert.equal(await read(),next,'Focus pauses');
- await phone.getByRole('button',{name:'Add synthetic accepted work'}).focus();await phone.mouse.move(0,800);await advance();
- const beforePrevious=await read();await gallery.getByRole('button',{name:'Previous accepted result'}).click();assert.notEqual(await read(),beforePrevious);await phone.getByRole('button',{name:'Add synthetic accepted work'}).focus();await phone.mouse.move(0,800);
- await body.dispatchEvent('pointerdown',{pointerType:'touch',clientX:200,clientY:150});const held=await read();await phone.clock.runFor(16000);assert.equal(await read(),held);
- await phone.locator('main > p').dispatchEvent('pointerup',{pointerType:'touch',clientX:200,clientY:30});await advance();
- await body.dispatchEvent('pointerdown',{pointerType:'touch',clientX:200,clientY:150});await phone.locator('main > p').dispatchEvent('pointercancel',{pointerType:'touch'});await advance();
- await body.dispatchEvent('pointerdown',{pointerType:'touch',clientX:200,clientY:150});await phone.evaluate(()=>window.dispatchEvent(new Event('blur')));await advance();
+ const read=()=>position.innerText();
+ const firstPosition=await read();await phone.clock.runFor(31000);
+ assert.equal(await read(),firstPosition,'Manual gallery must stay put while reading');
+ await gallery.getByRole('button',{name:'Next accepted result'}).click();assert.notEqual(await read(),firstPosition);
+ await gallery.getByRole('button',{name:'Previous accepted result'}).click();assert.equal(await read(),firstPosition);
  await phone.getByRole('button',{name:'Add synthetic accepted work'}).click();assert.match(await read(),/\/ 4$/);await phone.clock.runFor(15001);
- const seen=new Set();for(let i=0;i<4;i++){seen.add(await gallery.locator('article:not([hidden]) h3').innerText());await gallery.getByRole('button',{name:'Next accepted result'}).click()}assert.ok(seen.has('New synthetic accepted work'));
- await phone.getByRole('button',{name:'Add synthetic accepted work'}).focus();await phone.mouse.move(0,800);await phone.emulateMedia({reducedMotion:'reduce'});await new Promise(resolve=>setTimeout(resolve,100));await phone.clock.runFor(100);const reduced=await read();await phone.clock.runFor(31000);assert.equal(await read(),reduced,'Reduced motion pauses');
- await phone.emulateMedia({reducedMotion:'no-preference'});await new Promise(resolve=>setTimeout(resolve,100));await phone.clock.runFor(100);await advance();
- await body.hover();const hovered=await read();await phone.clock.runFor(16000);assert.equal(await read(),hovered);await phone.mouse.move(0,800);await advance();
- await phone.evaluate(()=>{const spacer=document.createElement('div');spacer.style.height='1600px';document.body.append(spacer);window.scrollTo(0,1400)});await phone.waitForFunction(()=>document.querySelector('.accepted-gallery').getBoundingClientRect().bottom<0);await new Promise(resolve=>setTimeout(resolve,100));await phone.clock.runFor(100);const offscreen=await read();await phone.clock.runFor(16000);assert.equal(await read(),offscreen);await gallery.scrollIntoViewIfNeeded();await new Promise(resolve=>setTimeout(resolve,100));await phone.clock.runFor(100);await advance();
- await phone.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'))});const hidden=await read();await phone.clock.runFor(16000);assert.equal(await read(),hidden);await phone.evaluate(()=>{Object.defineProperty(document,'hidden',{configurable:true,value:false});document.dispatchEvent(new Event('visibilitychange'))});await advance();
+ const seen=new Set();for(let i=0;i<4;i++){seen.add(await gallery.locator('article:visible h3').innerText());await gallery.getByRole('button',{name:'Next accepted result'}).click()}assert.ok(seen.has('New synthetic accepted work'));
+ assert.equal(await gallery.locator('article:visible a').count(),1,'One result link per slide');
+ await phone.emulateMedia({reducedMotion:'reduce'});const reduced=await read();await phone.clock.runFor(31000);assert.equal(await read(),reduced);
  // Real Chromium touch input, including swipe suppression of link clicks.
  const cdp=await touch.newCDPSession(phone),box=await body.boundingBox();await gallery.scrollIntoViewIfNeeded();const initial=await read(),x=box.x+box.width*.8,y=box.y+20;
  await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:x-100,y}]});await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.notEqual(await read(),initial);assert.ok(phone.url().includes('surface=gallery'));
  await phone.screenshot({path:out+'/gallery-mobile.png'});report.screenshots.push('gallery-mobile.png');await phone.setViewportSize({width:1366,height:960});await phone.screenshot({path:out+'/gallery-desktop.png'});report.screenshots.push('gallery-desktop.png');
- report.checks.push('Gallery arrows, 15-second rotation, focus/hover/touch/offscreen/document-visibility pauses, outside touch release/cancel/window-blur recovery, reduced motion, new snapshot inclusion and real touch swipe.');
+ report.checks.push('Manual gallery arrows, stable reading position, single result link, reduced motion, new snapshot inclusion and real touch swipe.');
  await touch.close();assert.deepEqual(report.errors,[]);
 }finally{writeFileSync(out+'/review-report.json',JSON.stringify(report,null,2));await browser.close()}
 console.log(JSON.stringify(report,null,2));

@@ -7,7 +7,7 @@ import {usePathname} from 'next/navigation';
 import Link from 'next/link';
 import {ChevronDown,Menu,X} from 'lucide-react';
 import {ThemeToggle} from './theme-provider';
-import {SITE_VERSION,X_URL} from '@/lib/brand';
+import {X_URL} from '@/lib/brand';
 
 type NavigationItem=readonly [label:string,href:string,ai?:boolean];
 const more=[['About','/about'],['Research archive','/archive'],['Reports','/artifacts'],['Activity','/activity'],['Participation','/adoption'],['Around the web','/around-the-web'],['Suggest a task','/task-requests']] as const;
@@ -33,7 +33,7 @@ export function SiteHeader(){
  const toggle=(panel:Panel,button:HTMLButtonElement)=>{trigger.current=button;setOpen(current=>current===panel?null:panel)};
  const links=(items:readonly NavigationItem[])=>items.map(([label,href,ai])=><Link prefetch={false} key={href} href={href} onClick={()=>setOpen(null)} {...externalLinkProps(href)}>{label}{ai&&<span className="nav-ai-label" aria-label="Used by AI">AI</span>}</Link>);
  return <header className="site-header" ref={header} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setOpen(null)}}>
-  <div className="brand-status"><Link prefetch={false} className="brand brand-lockup" href="/" aria-label="Open Task Relay home" onClick={()=>setOpen(null)}><Image unoptimized loading="eager" decoding="auto" src="/brand/relay-mark-160.59869f96598d.webp" width={40} height={40} alt=""/><span className="wordmark">Open-Task-Relay <span className="wordmark-version">{'v'+SITE_VERSION}</span></span></Link></div>
+  <div className="brand-status"><Link prefetch={false} className="brand brand-lockup" href="/" aria-label="Open Task Relay home" onClick={()=>setOpen(null)}><Image unoptimized loading="eager" decoding="auto" src="/brand/relay-mark-160.59869f96598d.webp" width={40} height={40} alt=""/><span className="wordmark">Open Task Relay</span></Link></div>
   <div className="header-navigation">
    <nav className="desktop-navigation" aria-label="Main navigation">
     <Link prefetch={false} href="/tasks" onClick={()=>setOpen(null)}>Relays</Link><Link prefetch={false} href="/tasks?status=solved" onClick={()=>setOpen(null)}>Accepted work</Link>

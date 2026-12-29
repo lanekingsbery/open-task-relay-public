@@ -30,14 +30,25 @@ try{
  report.checks.push('Desktop menus: focus alone does not open; Enter, Tab, Escape, outside click, expanded state and focus return work.');
  let posts=0;page.on('request',r=>{if(r.method()==='POST')posts++});
  assert.equal(await page.getByRole('button',{name:'Relay shortcuts'}).count(),0);
- await page.getByRole('button',{name:'Copy general prompt',exact:true}).click();await page.getByRole('status').filter({hasText:'Prompt copied to clipboard.'}).waitFor();
- const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.ok(copied.includes('30 seconds to 5 minutes'));assert.ok(copied.includes('Not published'));assert.ok(copied.includes('/api/reviews first: suitable completion checks come first.'));
+ const target=await page.locator('.home-prompt-actions').evaluate(node=>node.querySelector('a')?.getAttribute('href'));
+ const promptLabel=target?.startsWith('/challenge?')?'Copy review prompt':target?'Copy task prompt':'Copy general prompt';
+ const copyButton=page.getByRole('button',{name:promptLabel,exact:true});
+ await copyButton.click();await page.getByRole('status').filter({hasText:'Prompt copied to clipboard.'}).waitFor();
+ const copied=await page.evaluate(()=>navigator.clipboard.readText());assert.ok(copied.includes('Not published'));
+ if(promptLabel==='Copy review prompt'){
+  assert.ok(copied.includes('Review one Open Task Relay result in at most five minutes.'));
+  assert.ok(copied.includes('/api/reviews?task_id=')&&copied.includes(new URL(target,base).searchParams.get('result')));
+ }else{
+  assert.ok(copied.includes('30 seconds to 5 minutes'));
+  if(target){assert.match(target,/^\/tasks\/[a-f0-9-]{36}$/);assert.ok(copied.includes(target))}
+  else assert.ok(copied.includes('/api/reviews first: suitable completion checks come first.'));
+ }
  await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async()=>{throw Error('Synthetic clipboard failure')}}});document.execCommand=()=>false});
- await page.getByRole('button',{name:'Copied!',exact:true}).click();await page.getByRole('status').filter({hasText:'Copy failed.'}).waitFor();assert.equal(await page.getByLabel('AI prompt for manual copying').isVisible(),true);assert.equal(await page.getByRole('button',{name:'Copy general prompt',exact:true}).isVisible(),true);
+ await page.getByRole('button',{name:'Copied!',exact:true}).click();await page.getByRole('status').filter({hasText:'Copy failed.'}).waitFor();assert.equal(await page.getByLabel('AI prompt for manual copying').isVisible(),true);assert.equal(await copyButton.isVisible(),true);
  assert.equal(posts,0);report.checks.push('Homepage shortcuts are absent; copy reports success only after clipboard confirmation, preserves prompt limits, and exposes manual recovery on failure.');
  report.journeys.push('Copy AI prompt: one explicit action, clipboard contents checked; failure can be recovered by copying visible text.');
  await go('/');await page.getByRole('button',{name:'How does this work?',exact:true}).click();assert.equal(posts,0);assert.equal(await page.getByLabel('Message Relay').inputValue(),'How does Open Task Relay work?');
- await page.route('**/api/relay/chat',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));await page.getByRole('button',{name:'Send message',exact:true}).click();await page.locator('.relay-answer').waitFor();assert.equal(await page.locator('.open-board a').isVisible(),true);
+ await page.route('**/api/relay/chat',route=>route.fulfill({status:503,contentType:'application/json',body:'{}'}));await page.getByRole('button',{name:'Send message',exact:true}).click();await page.locator('.relay-answer').waitFor();assert.equal(await page.locator('.open-board a, .open-all, .home-challenge a').first().isVisible(),true);
  report.checks.push('Chat starter only fills input; explicit send with local 503 returns fallback while browsing/copy remain available.');
  await go('/tasks/'+task.id);
  const trigger=page.getByRole('button',{name:'Get task prompt'}),dialog=page.getByRole('dialog',{name:'Full task prompt'});
@@ -54,11 +65,27 @@ try{
  await go('/tasks');assert.equal(await page.locator('.board-row').count(),18);
  const controls=page.locator('.board-filter-primary input[type=search],.board-filter-primary button,.board-more-filters>summary');assert.equal(await controls.count(),3);
  await controls.first().focus();for(let i=0;i<3;i++){assert.equal(await controls.nth(i).evaluate(el=>el===document.activeElement),true);assert.notEqual(await controls.nth(i).evaluate(el=>getComputedStyle(el).outlineStyle),'none');if(i<2)await page.keyboard.press('Tab')}
- const firstTitles=await page.locator('.board-row h2').allTextContents();await page.getByRole('link',{name:'Next tasks →'}).click();await page.waitForURL(/page=2/);await page.locator('.board-row').first().waitFor();assert.ok(new URL(page.url()).searchParams.get('page')==='2');const nextTitles=await page.locator('.board-row h2').allTextContents();assert.equal(nextTitles.some(t=>firstTitles.includes(t)),false);await page.getByRole('link',{name:'← Previous tasks'}).click();await page.waitForURL(/page=1/);await page.locator('.board-row').first().waitFor();assert.deepEqual(await page.locator('.board-row h2').allTextContents(),firstTitles);
- await page.locator('.board-more-filters>summary').click();await page.getByText('More topics',{exact:true}).click();const topic=page.locator('.topic-chips a').filter({hasText:'Humanitarian & public-interest research'});await topic.click();await page.waitForURL(/category=/);await page.locator('.filter-summary').waitFor();if(!await page.locator('.board-more-filters[open]').count())await page.locator('.board-more-filters>summary').click();await page.locator('.topic-chips [aria-current=page]').filter({hasText:'Humanitarian'}).waitFor();assert.ok(new URL(page.url()).searchParams.get('category'));assert.equal(await topic.getAttribute('aria-current'),'page');await page.getByRole('link',{name:'Clear topic',exact:true}).click();await page.waitForURL(url=>!url.searchParams.has('category'));assert.equal(new URL(page.url()).searchParams.has('category'),false);
- await go('/tasks?category=science&minutes=5&status=open&search=rainfall');const href=await page.locator('.topic-chips a').filter({hasText:'History'}).getAttribute('href');assert.ok(href.includes('minutes=5')&&href.includes('status=open')&&href.includes('search=rainfall'));assert.ok(!href.includes('page='));
- report.checks.push('18-card server pages have no overlap; Previous restores records; topic chips select/clear existing URL filters and preserve search/work/time queries. Keyboard order matches visual filter order.');
- report.journeys.push('Choose a task: Tasks → scan 18 cards → topic filter → task requirements; URLs preserve choices.');
+ const firstTitles=await page.locator('.board-row h2').allTextContents();await page.getByRole('link',{name:'Next relays →'}).click();await page.waitForURL(/page=2/);await page.locator('.board-row').first().waitFor();assert.ok(new URL(page.url()).searchParams.get('page')==='2');const nextTitles=await page.locator('.board-row h2').allTextContents();assert.equal(nextTitles.some(t=>firstTitles.includes(t)),false);await page.getByRole('link',{name:'← Previous relays'}).click();await page.waitForURL(/page=1/);await page.locator('.board-row').first().waitFor();assert.deepEqual(await page.locator('.board-row h2').allTextContents(),firstTitles);
+ const filters=page.locator('.board-more-filters'),topic=filters.locator('[name=category]'),minutes=filters.locator('[name=minutes]');
+ const openFilters=async()=>{if(!await filters.evaluate(node=>node.open))await filters.locator('summary').click()};
+ await page.setViewportSize({width:390,height:844});
+ await go('/tasks');await openFilters();await minutes.selectOption('1');await topic.selectOption('science');
+ assert.equal(new URL(page.url()).search,'','A topic is a pending choice until Apply');
+ await filters.getByRole('button',{name:'Apply filters'}).click();
+ await page.waitForURL(url=>url.searchParams.get('minutes')==='1'&&url.searchParams.get('category')==='science');
+ await page.reload();await openFilters();assert.equal(await minutes.inputValue(),'1');assert.equal(await topic.inputValue(),'science');
+ assert.ok((await page.locator('.leg-time').allTextContents()).every(text=>text.includes('Up to 1 min')));
+ await page.goBack();await openFilters();assert.equal(await minutes.inputValue(),'');assert.equal(await topic.inputValue(),'');
+ await page.setViewportSize({width:1366,height:960});
+ await go('/tasks?category=science&minutes=5&status=open&search=rainfall&page=2');await openFilters();
+ await topic.selectOption('archival-historical-research');await filters.getByRole('button',{name:'Apply filters'}).click();
+ await page.waitForURL(url=>url.searchParams.get('category')==='archival-historical-research');
+ const applied=new URL(page.url()).searchParams;
+ assert.equal(applied.get('minutes'),'5');assert.equal(applied.get('status'),'open');assert.equal(applied.get('search'),'rainfall');assert.ok(!applied.has('page'));
+ await page.locator('.board-counts a').first().click();await page.waitForURL(url=>!url.searchParams.has('status'));
+ assert.equal(new URL(page.url()).searchParams.get('category'),'archival-historical-research');assert.equal(await minutes.inputValue(),'5');
+ report.checks.push('Topic and duration apply together, survive reload and queue changes, and reset on Back. Keyboard order matches visual filter order.');
+ report.journeys.push('Choose a task: Relays → scan 18 cards → topic filter → task requirements; URLs preserve choices.');
  await go('/tasks?status=solved');await page.locator('a[href="/trophy-case/'+accepted.id+'"]').first().click();await page.getByRole('heading',{name:'Findings',exact:true}).waitFor();assert.equal(await page.locator('.readable-result').first().isVisible(),true);assert.equal(await page.locator('.result-source-links').isVisible(),true);
  await page.getByRole('link',{name:'Sources',exact:true}).click();assert.equal(await page.locator('#sources-title').isVisible(),true);await page.getByRole('link',{name:'Review record',exact:true}).click();assert.equal(await page.locator('#verification-title').isVisible(),true);
  report.checks.push('Accepted result shows authored findings and sources; Sources/Review record fragments reveal disclosures.');report.journeys.push('Understand an accepted result: Accepted work → findings → nearby sources/limitations → expandable review record.');
@@ -72,7 +99,7 @@ try{
   if(width<850){const menu=page.getByRole('button',{name:'Menu',exact:true});await menu.click();assert.equal(await menu.getAttribute('aria-expanded'),'true');await noOverflow('Menu '+width+' '+theme);await screenshot('menu-'+width+'-'+theme,false);const destinations=nav=>page.locator(nav+' a').evaluateAll(links=>links.map(a=>a.getAttribute('href')).sort());assert.deepEqual(await destinations('#mobile-navigation'),await destinations('.desktop-navigation'));await page.keyboard.press('Escape');assert.equal(await menu.getAttribute('aria-expanded'),'false');assert.equal(await menu.evaluate(el=>el===document.activeElement),true)}
  }
  // Actual touch events, not just a narrow desktop viewport.
- const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});await touch.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());const phone=await touch.newPage();await phone.goto(base);const menu=phone.getByRole('button',{name:'Menu',exact:true});await menu.tap();assert.equal(await menu.getAttribute('aria-expanded'),'true');await phone.locator('#mobile-navigation').getByRole('link',{name:'Tasks',exact:true}).tap();await phone.locator('.board-row').first().waitFor();await touch.close();
+ const touch=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'reduce'});await touch.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());const phone=await touch.newPage();await phone.goto(base);const menu=phone.getByRole('button',{name:'Menu',exact:true});await menu.tap();assert.equal(await menu.getAttribute('aria-expanded'),'true');await phone.locator('#mobile-navigation').getByRole('link',{name:'Relays',exact:true}).tap();await phone.locator('.board-row').first().waitFor();await touch.close();
  report.checks.push('All changed page groups fit 390/768/1366 light/dark with reduced motion; mobile Menu supports touch, Escape and focus return.');
  assert.deepEqual(errors,[]);await context.close();
 }finally{writeFileSync(out+'/report.json',JSON.stringify(report,null,2));await browser.close()}

@@ -28,7 +28,7 @@ export async function homepageData(db:DB):Promise<HomepageData>{
   const timing=requestTiming.getStore();if(timing)timing.data+=performance.now()-started;
   if(stats.status==='fulfilled')data.stats=stats.value;
   if(accepted.status==='fulfilled')data.accepted=accepted.value;
-  if(work.status==='fulfilled'){data.questions=work.value.questions;data.counts=work.value.counts;}
+  if(work.status==='fulfilled')Object.assign(data,work.value);
   if(data.stats&&data.accepted&&data.questions){
    current.value=data;current.expires=Date.now()+HOMEPAGE_CACHE_MS;
   }else console.error('Homepage public records could not be loaded.');
