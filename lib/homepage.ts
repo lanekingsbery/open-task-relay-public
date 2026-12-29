@@ -4,7 +4,7 @@ import {requestTiming,timedHomepageDB} from './request-timing.ts';
 import {type DB} from './commons.ts';
 import {scoreboard} from './scoreboard.ts';
 import {acceptedGallery} from './accepted-gallery.ts';
-import {openQuestions} from './homepage-tasks.ts';
+import {homepageWork} from './homepage-tasks.ts';
 import {homepageSnapshots as snapshots,type HomepageData} from './homepage-cache.ts';
 
 // Only this public homepage projection is cached. D1 remains authoritative;
@@ -20,15 +20,15 @@ export async function homepageData(db:DB):Promise<HomepageData>{
  entry={revision,expires:0};if(revision!==null)snapshots.set(db,entry);
  const current=entry;
  current.pending=(async()=>{
-  const data:HomepageData={stats:null,accepted:null,questions:null};
+  const data:HomepageData={stats:null,accepted:null,questions:null,counts:null};
   // A failed projection must not suppress the other sections or get cached.
   const started=performance.now(),source=timedHomepageDB(projectionDB(db));
   const asOf=new Date().toISOString();
-  const [stats,accepted,questions]=await Promise.allSettled([scoreboard(source,asOf),acceptedGallery(source),openQuestions(source,asOf)]);
+  const [stats,accepted,work]=await Promise.allSettled([scoreboard(source,asOf),acceptedGallery(source),homepageWork(source,asOf)]);
   const timing=requestTiming.getStore();if(timing)timing.data+=performance.now()-started;
   if(stats.status==='fulfilled')data.stats=stats.value;
   if(accepted.status==='fulfilled')data.accepted=accepted.value;
-  if(questions.status==='fulfilled')data.questions=questions.value;
+  if(work.status==='fulfilled'){data.questions=work.value.questions;data.counts=work.value.counts;}
   if(data.stats&&data.accepted&&data.questions){
    current.value=data;current.expires=Date.now()+HOMEPAGE_CACHE_MS;
   }else console.error('Homepage public records could not be loaded.');

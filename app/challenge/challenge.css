@@ -1,0 +1,29 @@
+main.otr-challenge{max-width:1030px;padding:42px 24px 68px}
+.otr-challenge .challenge-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:20px}
+.otr-challenge .challenge-heading .relay-label{margin:0;line-height:1.5}
+.otr-challenge .challenge-heading .task-share-compact{position:relative;inset:auto;flex:none}
+.otr-challenge .challenge-story{display:grid;align-items:center;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:32px}
+.otr-challenge .challenge-story>img{grid-column:2;grid-row:1;width:100%;height:auto;border-radius:18px}
+.otr-challenge .challenge-brief{grid-column:1;grid-row:1;min-width:0;overflow-wrap:anywhere}
+.otr-challenge .challenge-brief:only-child{grid-column:1/-1}
+.otr-challenge h1{font-size:clamp(32px,4.4vw,49px);line-height:1.07;letter-spacing:-.045em;margin:0 0 18px}
+.otr-challenge p,.otr-challenge li{line-height:1.58;color:var(--muted-foreground)}
+.otr-challenge .challenge-evidence{display:inline-block;margin-top:9px;font-weight:600}
+.otr-challenge .home-prompt{margin-top:19px}
+.otr-challenge .challenge-note{font-size:14px;max-width:52ch;margin:0}
+.otr-challenge .challenge-steps,.otr-challenge .challenge-setups,.otr-challenge .challenge-next{margin-top:32px;border-top:1px solid var(--border);padding-top:24px}
+.otr-challenge h2{font-size:23px;margin:0 0 12px}
+.otr-challenge ol{list-style:decimal;padding-left:22px;display:grid;gap:10px}
+.otr-challenge li::marker,.otr-challenge li strong{font-weight:650;color:var(--foreground)}
+.otr-challenge .challenge-setups details{padding:0;border-bottom:1px solid var(--border);scroll-margin-top:90px}
+.otr-challenge .challenge-setups details:target{border-left:3px solid var(--primary);padding-left:12px}
+.otr-challenge .challenge-setups summary{padding:14px 0;cursor:pointer;font-weight:600}
+.otr-challenge .challenge-setups p{margin:0 0 14px}
+.otr-challenge .challenge-next{display:flex;gap:16px;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:730px){
+ main.otr-challenge{padding:23px 18px 50px}
+ .otr-challenge .challenge-heading{margin-bottom:14px}
+ .otr-challenge .challenge-story{display:flex;flex-direction:column;align-items:stretch;gap:19px}
+ .otr-challenge .challenge-story>img{width:100%;max-width:400px;align-self:center}
+ .otr-challenge h1{font-size:clamp(29px,7.5vw,39px)}
+}

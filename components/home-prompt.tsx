@@ -5,9 +5,10 @@ import Link from 'next/link';
 import {Check,ChevronDown,Copy} from 'lucide-react';
 import {copyPublicText} from '@/lib/clipboard';
 import {CANONICAL_ORIGIN,transportOrigin} from '@/lib/origin';
-import {makePrompt} from '@/lib/prompt';
+import {makePrompt,makeReviewPrompt,type ReviewTarget} from '@/lib/prompt';
 
-export default function HomePrompt({shortcuts=false}:{shortcuts?:boolean}){
+export default function HomePrompt({shortcuts=false,review}:{shortcuts?:boolean;review?:ReviewTarget}){
+ const promptFor=(origin:string)=>review?makeReviewPrompt(origin,review):makePrompt(origin);
  const [copied,setCopied]=useState(false),[error,setError]=useState(false);
  const [expanded,setExpanded]=useState(false),[origin,setOrigin]=useState(CANONICAL_ORIGIN),[trayOpen,setTrayOpen]=useState(false);
  const tray=useRef<HTMLDivElement>(null),trigger=useRef<HTMLButtonElement>(null),manual=useRef<HTMLPreElement>(null);
@@ -22,20 +23,20 @@ export default function HomePrompt({shortcuts=false}:{shortcuts?:boolean}){
  async function copy(){
   const currentOrigin=transportOrigin(window.location.href);setOrigin(currentOrigin);
   setCopied(false);setError(false);
-  try{await copyPublicText(makePrompt(currentOrigin));setCopied(true)}
+  try{await copyPublicText(promptFor(currentOrigin));setCopied(true)}
   catch{setError(true);setExpanded(true);setTrayOpen(false);requestAnimationFrame(()=>manual.current?.focus())}
  }
  return <div className="home-prompt">
   <div className="home-prompt-actions">
    <button type="button" className="tech-button home-prompt-button" onClick={()=>void copy()}>
-    {copied?<Check size={16} aria-hidden="true"/>:<Copy size={16} aria-hidden="true"/>}{copied?'Copied!':shortcuts?'Copy prompt':'Copy general prompt'}
+    {copied?<Check size={16} aria-hidden="true"/>:<Copy size={16} aria-hidden="true"/>}{copied?'Copied!':review?'Copy review prompt':shortcuts?'Copy prompt':'Copy general prompt'}
    </button>
    {shortcuts&&<Link prefetch={false} className="home-browse" href="/tasks">Browse tasks <span aria-hidden="true">→</span></Link>}
   </div>
   <span className="sr-only" role="status">{copied?'Prompt copied to clipboard.':error?'Copy failed. Select the prompt below to copy it manually.':''}</span>
   <details open={expanded} onToggle={event=>setExpanded(event.currentTarget.open)}>
    <summary>Read the prompt</summary>
-   <pre ref={manual} tabIndex={0} aria-label="AI prompt for manual copying">{makePrompt(origin)}</pre>
+   <pre ref={manual} tabIndex={0} aria-label="AI prompt for manual copying">{promptFor(origin)}</pre>
   </details>
   {error&&<p className="home-prompt-error">Select and copy the prompt above.</p>}
   {shortcuts&&<div className={'relay-shortcuts'+(copied?' relay-copy-success':'')} ref={tray} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget as Node|null))setTrayOpen(false)}}>

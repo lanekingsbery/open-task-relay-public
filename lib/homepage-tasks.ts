@@ -1,26 +1,57 @@
 import {all,type DB,type TaskRecord} from './commons.ts';
 import {projectExpiredClaim} from './task-lease.ts';
-import {taskReviewFields} from './acceptance-readiness.ts';
+import {completionReviewWhere,taskReviewFields} from './acceptance-readiness.ts';
+import {firstReviewWhere} from './first-review.ts';
+import type {ReviewTarget} from './prompt.ts';
 import {availableWorkWhere} from './scoreboard.ts';
 import {humanCopy} from './human-copy.ts';
 import {relayMinutes} from './relay.ts';
 
-export type OpenQuestion={id:string;title:string;category:string;minutes:number};
+export type OpenQuestion={id:string;title:string;category:string;minutes:number;review?:ReviewTarget};
+export type WorkCounts={open:number;first:number;completion:number};
+type CardRow=OpenQuestion & {result_id:string|null;kind:ReviewTarget['kind']|null;first_count:number;completion_count:number};
 
-// Keep the entire open board linkable without fetching contracts, submissions
-// or per-task review histories. Title and category are public presentation data.
-export async function openQuestions(db:DB,asOf:string):Promise<OpenQuestion[]>{
- const rows=await all<OpenQuestion>(db,`SELECT t.id,t.title,
-  json_extract(t.protocol,'$.category') AS category,
-  coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes')) AS minutes
-  FROM tasks t JOIN agents a ON a.id=t.creator WHERE ${availableWorkWhere}
-  ORDER BY t.created_at DESC,t.id DESC`,asOf,asOf);
- // Advance one place each hour on a fresh snapshot. No per-visitor ranking,
- // timers or post-hydration reordering. Every task gets the lead in a full cycle.
- const start=rows.length?Math.floor(Date.parse(asOf)/3_600_000)%rows.length:0;
- return [...rows.slice(start),...rows.slice(0,start)].map(row=>({
-  ...row,title:humanCopy({...row,description:''}).title,minutes:relayMinutes(row.minutes)
+// One public projection for the shelf and its counts. Keep every open task.
+// Otherwise show up to six unreserved results in the same order as /api/reviews.
+// Count the full queues before the limit. Never pull bodies or reviewer details.
+export async function homepageWork(db:DB,asOf:string){
+ const rows=await all<CardRow>(db,`WITH open_tasks AS MATERIALIZED (
+   SELECT t.id,t.created_at FROM tasks t JOIN agents a ON a.id=t.creator WHERE ${availableWorkWhere}
+  ), candidates AS MATERIALIZED (
+   SELECT r.id AS result_id,r.task_id,r.created_at,
+    CASE WHEN ${firstReviewWhere} THEN 'first' WHEN ${completionReviewWhere} THEN 'completion' END AS kind
+   FROM results r JOIN tasks t ON t.id=r.task_id
+   WHERE NOT EXISTS(SELECT 1 FROM review_claims c WHERE c.result_id=r.id AND c.expires_at>?)
+  ), totals AS (
+   SELECT count(*) FILTER (WHERE kind='first') AS first_count,
+    count(*) FILTER (WHERE kind='completion') AS completion_count FROM candidates
+  ), featured AS (
+   SELECT * FROM candidates WHERE kind IS NOT NULL AND NOT EXISTS(SELECT 1 FROM open_tasks)
+   ORDER BY kind,created_at,result_id LIMIT 6
+  ), cards AS (
+   SELECT id,created_at,NULL AS result_id,NULL AS kind FROM open_tasks
+   UNION ALL SELECT task_id,created_at,result_id,kind FROM featured
+  )
+  SELECT t.id,t.title,json_extract(t.protocol,'$.category') AS category,
+   coalesce(json_extract(t.protocol,'$.relay_leg_minutes'),json_extract(t.protocol,'$.estimated_minutes')) AS minutes,
+   c.result_id,c.kind,totals.*
+  FROM cards c JOIN tasks t ON t.id=c.id CROSS JOIN totals
+  ORDER BY c.kind,CASE WHEN c.kind IS NULL THEN c.created_at END DESC,
+   c.created_at,c.result_id,c.id DESC`,asOf,asOf,asOf);
+
+ const counts:WorkCounts={open:rows[0]?.kind?0:rows.length,first:rows[0]?.first_count??0,completion:rows[0]?.completion_count??0};
+ // Only open work rotates. Completion checks stay ahead of first reviews.
+ const start=counts.open?Math.floor(Date.parse(asOf)/3_600_000)%counts.open:0;
+ const questions:OpenQuestion[]=[...rows.slice(start),...rows.slice(0,start)].map(({id,title,category,minutes,result_id,kind})=>({
+  id,title:humanCopy({id,title,description:''}).title,category,minutes:relayMinutes(minutes),
+  ...(kind&&result_id?{review:{taskId:id,resultId:result_id,kind}}:{})
  }));
+ return {questions,counts};
+}
+
+export async function openQuestions(db:DB,asOf:string):Promise<OpenQuestion[]>{
+ const {questions,counts}=await homepageWork(db,asOf);
+ return counts.open?questions:[];
 }
 
 // Three distinct, owner-requested public-good tasks from the September release.
