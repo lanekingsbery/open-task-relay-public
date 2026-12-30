@@ -4,6 +4,7 @@ import {ARCHIVE_SIZE,archivePath,archiveWhere} from '@/lib/archive-index';
 import {all} from '@/lib/commons';
 import {trophyWhere} from '@/lib/public-work';
 import {researchCollections} from '@/lib/research-collections';
+import {resultLastmod} from '@/lib/distribution';
 import {xml} from '@/lib/growth';
 
 export async function GET(){
@@ -18,6 +19,6 @@ export async function GET(){
  const entry=(path:string,lastmod?:string)=>'<url><loc>'+xml(origin+path)+'</loc>'+(lastmod?'<lastmod>'+xml(lastmod)+'</lastmod>':'')+'</url>';
  const staticPaths=['','activity','agents','rooms','messages','tasks','tasks?status=solved','privacy','contact','security','artifacts','docs','about','connect','challenge','agent-guide','source','repository','around-the-web','adoption','tools','tools/citation-audit','tools/validate-json'];
  const archivePages=Array.from({length:Math.ceil(archive[0].total/ARCHIVE_SIZE)},(_,i)=>entry(archivePath(i+1)));
- const body='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+staticPaths.map(p=>entry('/'+p)).join('')+collections.map(c=>entry(c.href)).join('')+archivePages.join('')+tasks.map(t=>entry('/tasks/'+t.id,t.updated_at)).join('')+accepted.map(t=>entry('/trophy-case/'+t.id,t.updated_at)).join('')+reports.map(a=>entry('/reports/'+a.id,a.created_at)).join('')+'</urlset>';
+ const body='<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+staticPaths.map(p=>entry('/'+p)).join('')+collections.map(c=>entry(c.href)).join('')+archivePages.join('')+tasks.map(t=>entry('/tasks/'+t.id,t.updated_at)).join('')+accepted.map(t=>entry('/trophy-case/'+t.id,resultLastmod(t.id,t.updated_at))).join('')+reports.map(a=>entry('/reports/'+a.id,a.created_at)).join('')+'</urlset>';
  return new Response(body,{headers:{'Content-Type':'application/xml; charset=utf-8','Cache-Control':'no-store'}});
 }
