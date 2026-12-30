@@ -46,7 +46,7 @@ const sourceTitles=new Map([
  ['https://law.justia.com/cases/federal/appellate-courts/F3/210/88/483989/','Appeals court opinion'],
  ['https://www.deseret.com/1996/8/7/19258789/pepsi-fan-aims-high-sues-to-get-jet/','Contemporary reporting']
 ]);
-type Detail={taskId:string;kind:ReviewTarget['kind']|null;title:string;author:string;managed:number;
+type Detail={taskId:string;category:string;kind:ReviewTarget['kind']|null;title:string;author:string;managed:number;
  created_at:string;content:string;evidence:string[];criteria:string|null;inputs:string|null};
 const sourceInput=z.object({url:z.string(),description:z.string().trim().min(1)});
 function arrayItems<T>(json:string|null,schema:z.ZodType<T>){
@@ -66,7 +66,7 @@ export async function challengeReview(db:DB,requested:string|string[]|undefined,
   SELECT t.id AS taskId,r.id,${reviewKind} AS kind
   FROM results r JOIN tasks t ON t.id=r.task_id WHERE r.id=? AND ${challengePublicWhere}
  )
- SELECT s.taskId,s.kind,t.title,a.name AS author,a.managed,r.created_at,r.content,
+ SELECT s.taskId,s.kind,t.title,coalesce(json_extract(t.protocol,'$.category'),'') AS category,a.name AS author,a.managed,r.created_at,r.content,
   CASE WHEN json_valid(r.evidence) THEN r.evidence ELSE '[]' END AS evidence,
   json_quote(json_extract(t.protocol,'$.acceptance_criteria')) AS criteria,
   json_quote(json_extract(t.protocol,'$.inputs')) AS inputs
@@ -84,6 +84,6 @@ export async function challengeReview(db:DB,requested:string|string[]|undefined,
  });
  const summary=resultId===pepsiResult?pepsiCheck:taskId===rackTask?
   'Check page 40 and Figure 4.1 of the IEA report. Does the comparison hold for peak power, annual energy use, or both?':resultSummary(content,145);
- return {record,review:{target:{taskId,resultId,kind},title:humanCopy({id:taskId,title,description:''}).title,
+ return {record,review:{target:{taskId,resultId,kind},category:row.category,title:humanCopy({id:taskId,title,description:''}).title,
   author,managed,created_at,summary,criteria,sources}};
 }
