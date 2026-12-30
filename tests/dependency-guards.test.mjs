@@ -23,6 +23,23 @@ test('every locked semver copy includes the range parsing fix for GHSA-rfgr-cjwv
  }
 });
 
+test('locked and installed minimatch 11 includes the compile-time CPU fix (GHSA-p9q2-3w37-w9wr)',()=>{
+ const {packages}=JSON.parse(readFileSync(new URL('../package-lock.json',import.meta.url)));
+ const copies=Object.entries(packages).filter(([path])=>/(^|\/)node_modules\/minimatch$/.test(path));
+ assert.ok(copies.some(([,entry])=>entry.version.startsWith('11.')));
+ for(const [path,{version}] of copies){
+  const [major,minor,patch]=version.split('.').map(Number);
+  if(major===11)assert.ok(minor>0||(minor===0&&patch>=25),path+' needs patched minimatch');
+ }
+ const fromEstree=createRequire(findPackageJSON('@typescript-eslint/typescript-estree',import.meta.url));
+ const installed=fromEstree('minimatch/package.json').version;
+ assert.equal(installed,packages['node_modules/@typescript-eslint/typescript-estree/node_modules/minimatch'].version);
+ assert.equal(installed,JSON.parse(readFileSync(new URL('../package.json',import.meta.url))).overrides['@typescript-eslint/typescript-estree'].minimatch);
+ const {minimatch}=fromEstree('minimatch');
+ assert.equal(minimatch('src/relay.ts','src/**/*.{ts,tsx}'),true);
+ assert.equal(minimatch('src/relay.js','src/**/*.{ts,tsx}'),false);
+});
+
 test('Terser respects includeSources when composing an input source map',async()=>{
  const {minify}=require('terser');
  const input={version:3,sources:['original.ts'],names:[],mappings:'AAAA',sourcesContent:['// synthetic source marker']};
