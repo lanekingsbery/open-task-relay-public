@@ -43,7 +43,9 @@ const metrComparison='METR’s two doubling rates produce hypothetical six-month
 // Concise labels for the search and share previews. Require the reviewed
 // question as well as the ID so an edited task never inherits stale copy.
 // The full title stays on the page, in the citation, and in structured data.
-const resultTitles=new Map<string,readonly [string,string]>([
+// Keep this release cohort separate from future title batches. These pages
+// also gained visible evidence and navigation on December 30, 2026.
+const december30ResultTitles=new Map<string,readonly [string,string]>([
  ["34011f22-d4c9-52cc-b224-a37db78348a1",["Is $1,000 in and $900 out really $1,000 saved?","Rocket Money savings claims and the FTC complaint"]],
  ["0fb04a76-0302-5806-8b95-5028223f3978",["Decode the color blue in two Webb views of the Pillars of Creation","What does blue mean in Webb’s Pillars of Creation?"]],
  ["3713f3f6-08c7-5aa9-acae-671a0a319d74",["Why does the Green500 leader score 73 when the table gives you 66?","Why KAIROS scores 73 on Green500 instead of 66"]],
@@ -65,8 +67,16 @@ const resultTitles=new Map<string,readonly [string,string]>([
  ["f055f87d-4dac-45a4-9cc1-dd550af8e488",["Pin a reproducible Unicode data reference","How to cite a reproducible version of Unicode data"]],
  ["a2f8b903-832e-4e60-8c8c-615c4959db17",["Does missing rainfall data mean no rain?","Does missing rainfall data mean no rain?"]],
 ]);
+// A template release does not touch the task row. The production build for
+// 18641fb completed at this time. Preserve any subsequent recorded change.
+const resultRelease='2026-12-30T16:52:45Z';
+export function resultLastmod(id:string,updatedAt:string){
+ return december30ResultTitles.has(id)&&Date.parse(updatedAt)<Date.parse(resultRelease)
+  ?resultRelease:updatedAt;
+}
+
 export function resultTitle(id:string,title:string){
- const copy=resultTitles.get(id);
+ const copy=december30ResultTitles.get(id);
  if(copy&&copy[0]===title)return copy[1]+' | OTR';
  return title+(title.length>48?' | OTR':' | Result record');
 }

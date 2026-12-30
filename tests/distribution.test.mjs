@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {resultTitle,displayConclusion,acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
+import {resultLastmod,resultTitle,displayConclusion,acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
 
 test('report previews keep a standalone lead separate from the record IDs',()=>{
  const lead='Observation vs. inference with two historical photographs';
@@ -87,11 +87,28 @@ test('challenged result is never given promotional share copy',()=>{
  assert.equal(packet.share_text,null);
 });
 
+test('result sitemap dates reflect the December release only for affected pages and keep later edits',()=>{
+ const first='34011f22-d4c9-52cc-b224-a37db78348a1',last='a2f8b903-832e-4e60-8c8c-615c4959db17';
+ const older='2026-12-29T14:30:45.709Z';
+ for(const id of [first,last]){
+  const released='2026-12-30T16:52:45Z';
+  for(const stamp of [older,'2026-12-29T23:59:00-06:00','2026-12-30T16:52:44Z']){
+   assert.equal(resultLastmod(id,stamp),released);
+  }
+  for(const stamp of ['2026-12-30T19:00:00Z','2027-01-02T03:04:05.678Z','2026-12-30T11:00:00-06:00',released]){
+   assert.equal(resultLastmod(id,stamp),stamp);
+  }
+ }
+ assert.equal(resultLastmod('00000000-0000-4000-8000-000000000001',older),older);
+});
+
 test('accepted-work distribution surfaces include eligible evidence without enabling the hidden trophy index',()=>{
  const sitemap=readFileSync('app/sitemap.xml/route.ts','utf8');
  const layout=readFileSync('app/layout.tsx','utf8');
  const feed=readFileSync('app/accepted.xml/route.ts','utf8');
  const bundle=readFileSync('app/trophy-case/[id]/page.tsx','utf8');
+ assert.ok(sitemap.includes("entry('/trophy-case/'+t.id,resultLastmod(t.id,t.updated_at))"));
+ assert.ok(sitemap.includes("entry('/tasks/'+t.id,t.updated_at)"));
  assert.match(sitemap,/trophy-case\//);assert.match(sitemap,/trophyWhere/);assert.match(sitemap,/tasks\?status=solved/);
  assert.match(layout,/\/accepted\.xml/);
  assert.match(feed,/Accepted Work/);
