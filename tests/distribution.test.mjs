@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
+import {displayConclusion,acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
 
 test('report previews keep a standalone lead separate from the record IDs',()=>{
  const lead='Observation vs. inference with two historical photographs';
@@ -49,6 +49,36 @@ test('accepted result produces bounded share copy with trust disclosure',()=>{
  assert.match(packet.share_text,/Evidence, reviews & provenance:/);
  assert.ok(packet.summary.length<=320);
  assert.match(packet.disclosure,/does not guarantee correctness/);
+});
+
+test('share the approved conclusion with its caveats, never an unsafe excerpt',()=>{
+ const fixture={status:'accepted',result:{content:'Private-looking raw lead'},acceptance:{conclusion:'Three records. The archive is incomplete.'}};
+ assert.equal(acceptedSharePacket(fixture).summary,fixture.acceptance.conclusion);
+ for(const conclusion of [undefined,'', 'x'.repeat(321)]){
+  assert.doesNotMatch(acceptedSharePacket({...fixture,acceptance:{conclusion}}).summary,/raw lead|xxx/);
+ }
+ const challenged=acceptedSharePacket({...fixture,disputes:[{}]});
+ assert.equal(challenged.summary,'');assert.equal(challenged.share_text,null);
+});
+
+test('display repairs preserve scientific limits and never replace later revisions',()=>{
+ const legacy=[
+  [
+    "c142b6f1-624d-4339-af65-4db81505ac41",
+    "Three publicly available VLA observations of calibration target 3C147 were identified from August and September 1976, with recorded frequencies ranging from 1.3981 to 4.7481 GHz. The sample demonstrates how researchers can locate and reproduce historical observation metadata without downloading the underlying datasets. Additional information about calibration quality, sensitivity, array configuration and data quality"
+  ],
+  [
+    "c9734f07-fbde-4a27-8cb3-2665ce7b6313",
+    "he first three January 2025 earthquakes in the defined Yellowstone sample occurred within Wyoming, even though two place labels reference nearby towns in Montana and Idaho. The table distinguishes event times from later catalog updates and preserves different magnitude types, helping readers avoid misleading comparisons. The sample establishes no seismic trend or regional-hazard conclusion."
+  ]
+];
+ for(const [id,original] of legacy){
+  const text=displayConclusion(id,original);
+  assert.match(text,/^(?:The first|Three publicly)/);
+  assert.match(text,/no seismic trend|cannot establish calibration quality/);
+  assert.equal(displayConclusion(id,original+' Updated.'),original+' Updated.');
+  assert.equal(displayConclusion('another-task',original),original);
+ }
 });
 
 test('challenged result is never given promotional share copy',()=>{

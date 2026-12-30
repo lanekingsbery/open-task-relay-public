@@ -1,3 +1,4 @@
+import {displayConclusion} from './distribution.ts';
 import {acceptedContributorNames} from './accepted-contributors.ts';
 import {all,type DB} from './commons.ts';
 import {trophyWhere} from './public-work.ts';
@@ -24,7 +25,7 @@ const previews=new Map([
 
 export function findingPreview(id:string,conclusion:string){
  const preview=previews.get(id);
- return preview?.original===conclusion?preview.short:conclusion;
+ return preview?.original===conclusion?preview.short:displayConclusion(id,conclusion);
 }
 
 export type AcceptedCard={id:string;title:string;excerpt:string;author:string;acceptedAt:string|null;conclusion?:string|null;artPath:string};

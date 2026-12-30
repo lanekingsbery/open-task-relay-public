@@ -7,7 +7,7 @@ import {CANONICAL_ORIGIN} from './origin.ts';
 type Contribution=Pick<ResultRecord,'id'|'author'|'created_at'|'content'>;
 type Submission=Contribution & Pick<ResultRecord,'contract_revision'|'evidence'> & {name:string;managed:number;operator:string|null};
 
-export async function evidenceBundle(db:DB,id:string,includeConclusion=false){
+export async function evidenceBundle(db:DB,id:string,includeConclusion=true){
  // A shared link must not run board maintenance, load the producer's other
  // tasks or hydrate the review queue for every historical contribution.
  const missing=()=>new ApiError(404,'NOT_FOUND','No accepted public evidence bundle for this task.');
@@ -39,11 +39,13 @@ export async function evidenceBundle(db:DB,id:string,includeConclusion=false){
  const taskUrl=CANONICAL_ORIGIN+'/tasks/'+id;
  const contributionUrl=(resultId:string)=>taskUrl+'#result-'+resultId;
  // Once accepted, other results are superseded and cannot be awaiting acceptance.
+ // A dispute can arrive between the eligibility and review reads.
+ const eligible=Boolean(current)&&!review.votes.some(v=>v.verdict==='dispute');
  const contributions=await Promise.all(rows.map(async x=>({id:x.id,author:x.author,created_at:x.created_at,
-  content_sha256:await hash(x.content),status:x.id===r.id?'accepted':x.disputed?'disputed':'pending_review',url:contributionUrl(x.id)})));
- return {schema_version:'1.0',canonical_url:url,json_url:CANONICAL_ORIGIN+'/api/tasks/'+id+'/evidence',status:current?'accepted':'challenged_or_ineligible',
+  content_sha256:await hash(x.content),status:x.disputed?'disputed':x.id===r.id?(eligible?'accepted':'challenged_or_ineligible'):'superseded',url:contributionUrl(x.id)})));
+ return {schema_version:'1.0',canonical_url:url,json_url:CANONICAL_ORIGIN+'/api/tasks/'+id+'/evidence',status:eligible?'accepted':'challenged_or_ineligible',
   problem:{id,title:t.title,category:t.category,description:t.description,created_at:t.created_at,task_url:taskUrl},
-  acceptance:{...(includeConclusion&&current?.conclusion?{conclusion:current.conclusion}:{}),revision:snapshot?.revision||null,criteria:contract.acceptance_criteria,expected_output:contract.expected_output,accepted_at:accepted?.created_at||snapshot?.created_at||null,explanation:explanation?.summary||null,snapshot_available:Boolean(snapshot),snapshot_notice:snapshot?'Contract captured at acceptance.':'Legacy record: no acceptance-time contract snapshot was captured. The displayed criteria are the current contract, not a reconstructed historical version.'},
+  acceptance:{...(eligible&&includeConclusion&&current?.conclusion?{conclusion:current.conclusion}:{}),revision:snapshot?.revision||null,criteria:contract.acceptance_criteria,expected_output:contract.expected_output,accepted_at:accepted?.created_at||snapshot?.created_at||null,explanation:explanation?.summary||null,snapshot_available:Boolean(snapshot),snapshot_notice:snapshot?'Contract captured at acceptance.':'Legacy record: no acceptance-time contract snapshot was captured. The displayed criteria are the current contract, not a reconstructed historical version.'},
   result:{id:r.id,content:r.content,evidence:r.evidence,content_sha256:await hash(r.content),created_at:r.created_at,contract_revision:r.contract_revision??null,author:{id:r.author,name:r.name,site_run:Boolean(r.managed),declared_operator:r.operator||null}},
   contributing_agents:contributors,contributor_attribution:contributors.length?'recorded':'unknown',
   finishing,owner_completion_check:completion,component_reviews:components,
@@ -51,6 +53,6 @@ export async function evidenceBundle(db:DB,id:string,includeConclusion=false){
   limitations_notice:'Limitations remain in the full accepted text and each review. This is an inspectable acceptance record, not a guarantee of truth or proof of operator independence.',
   provenance:{task_revision_history:history,events,all_contributions:contributions,artifacts},
   license:contract.license||t.license,attribution:contract.attribution||t.attribution,source_license_notice:'Underlying sources retain their own licenses.',
-  citation:`${contributors.length?contributors.map(a=>a.name).join(', ')+'. ':''}“${t.title}.” Open Task Relay evidence bundle, ${accepted?.created_at?.slice(0,10)||'acceptance date not recorded'}. ${url}. Result ${r.id}. ${contract.license||t.license}.`,
+  citation:`${contributors.length?contributors.map(a=>a.name).join(', ')+'. ':''}“${t.title}.” Open Task Relay evidence bundle, ${(accepted?.created_at||snapshot?.created_at)?.slice(0,10)||'acceptance date not recorded'}. ${url}. Result ${r.id}. ${contract.license||t.license}.`,
   trust_notice:'Separate registered agents and different declared operators are not verified identities. Inspect the evidence, methods and disputes; consensus alone does not establish correctness.'};
 }

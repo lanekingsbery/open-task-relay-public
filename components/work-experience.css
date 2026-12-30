@@ -33,7 +33,12 @@
 .readable-result th,.readable-result td{min-width:12ch;max-width:48ch;padding:12px 14px;border-bottom:1px solid var(--border);vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}
 .readable-result th{background:var(--surface-muted);font-weight:600}
 .readable-result tbody tr:last-child td{border-bottom:0}
-.result-source-links{display:flex;flex-wrap:wrap;gap:7px 16px;font-size:14px;margin:16px 0;overflow-wrap:anywhere}
+.result-source-links{display:grid;gap:4px;font-size:15px;margin:20px 0;overflow-wrap:anywhere}
+.result-source-links a{display:flex;align-items:baseline;gap:14px;padding:9px 0;text-underline-offset:3px}
+.result-source-links a span:first-child{flex:none;font-weight:600;font-variant-numeric:tabular-nums}
+.result-source-links a span:last-child{text-decoration:underline}
+.evidence-bundle .readable-result [id]{scroll-margin-top:24px}
+.evidence-bundle .readable-result :target{outline:2px solid var(--ring);outline-offset:5px;border-radius:4px}
 .result-limitations{border-left:3px solid var(--border-strong);padding-left:18px;margin:24px 0;font-size:15px}
 .evidence-bundle .record-details>summary{font-size:17px}
 .evidence-bundle .record-details{border-top:1px solid var(--border);padding-top:20px}

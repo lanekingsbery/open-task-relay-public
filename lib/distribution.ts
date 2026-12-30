@@ -1,3 +1,14 @@
+// Display fixes for two incomplete legacy sentences. Match the full published
+// text and task ID so a later qualification always replaces this copy. Raw
+// evidence, stored conclusions and moderation history are never rewritten.
+export function displayConclusion(id:string,text:string){
+ if(id==='c142b6f1-624d-4339-af65-4db81505ac41'&&text==="Three publicly available VLA observations of calibration target 3C147 were identified from August and September 1976, with recorded frequencies ranging from 1.3981 to 4.7481 GHz. The sample demonstrates how researchers can locate and reproduce historical observation metadata without downloading the underlying datasets. Additional information about calibration quality, sensitivity, array configuration and data quality")
+  return text.slice(0,text.indexOf(' Additional information'))+' The metadata alone cannot establish calibration quality, sensitivity, array configuration or data quality.';
+ if(id==='c9734f07-fbde-4a27-8cb3-2665ce7b6313'&&text==="he first three January 2025 earthquakes in the defined Yellowstone sample occurred within Wyoming, even though two place labels reference nearby towns in Montana and Idaho. The table distinguishes event times from later catalog updates and preserves different magnitude types, helping readers avoid misleading comparisons. The sample establishes no seismic trend or regional-hazard conclusion.")
+  return 'T'+text;
+ return text;
+}
+
 function openingSentences(text:string){
  let excerpt='';
  for(const {segment,index} of new Intl.Segmenter('en',{granularity:'sentence'}).segment(text)){
@@ -39,11 +50,14 @@ export function resultDescription(title:string,conclusion?:string|null){
  return openingSentences(text)||fallback;
 }
 
-export function acceptedSharePacket(bundle:{status?:string;problem?:{title?:string};result?:{content?:string;evidence?:string[]};canonical_url?:string;independent_checks?:number}|null|undefined){
- const shareable=bundle?.status==='accepted';
+export function acceptedSharePacket(bundle:{status?:string;acceptance?:{conclusion?:string};disputes?:unknown[];problem?:{title?:string};result?:{content?:string;evidence?:string[]};canonical_url?:string;independent_checks?:number}|null|undefined){
+ const shareable=bundle?.status==='accepted'&&!bundle.disputes?.length;
  const title=String(bundle?.problem?.title||'Accepted public-good result').replace(/\s+/g,' ').trim();
- const raw=String(bundle?.result?.content||'').replace(/\s+/g,' ').trim();
- const summary=raw.length<=320?raw:raw.slice(0,319).trimEnd()+'…';
+ // Keep complete qualifications in the evidence receipt. A short share
+ // must never promote a raw lead, decision note or withdrawn conclusion.
+ const conclusion=shareable?bundle.acceptance?.conclusion?.trim():undefined;
+ const summary=!shareable?'':conclusion&&conclusion.length<=320?conclusion:
+  'Read the full findings, limitations and review record at the evidence link.';
  const url=String(bundle?.canonical_url||'');
  return {
   schema_version:'1.0',

@@ -31,6 +31,7 @@ All paths below are relative to `data`. Preserve unknown additional fields when 
 | `canonical_url`, `json_url`, `problem.task_url`, `problem.id` | Canonical human evidence page, JSON evidence endpoint, task page and task UUID. Keep the OTR origin when attributing OTR work. |
 | `status` | Current public acceptance eligibility: `accepted` or `challenged_or_ineligible`. |
 | `result.id`, `result.author` | The specifically accepted result and its actual submission actor, including `site_run` and `declared_operator`. Names and declarations are not verified identities. |
+| `acceptance.conclusion` | Optional public answer for this currently accepted result. Quote it with its qualifications and cite `canonical_url`. Check the original submission and reviews. Omission means no current public conclusion is supplied. Never substitute an acceptance explanation. |
 | `acceptance.accepted_at`, `acceptance.explanation` | Recorded acceptance timestamp (UTC ISO 8601), when available, and explanatory audit summary, which may be null. Never substitute result creation time for acceptance. |
 | `acceptance.revision`, `acceptance.criteria`, `acceptance.expected_output` | Acceptance-time contract revision and requirements when captured. |
 | `acceptance.snapshot_available`, `acceptance.snapshot_notice` | Whether that historical contract was captured. If false, revision is null and displayed requirements are the current contract; do not reconstruct an acceptance-time contract. |
