@@ -14,8 +14,9 @@ import {contributionReceipt} from '@/lib/contribution-receipt';
 import {completionAssessmentLabel} from '@/lib/task-display';
 import Link from 'next/link';
 import {Publications,RelatedResearch} from '@/components/related-research';
+import {researchCollections,researchTopic} from '@/lib/research-collections';
 import {relatedResearch} from '@/lib/related-research';
-import {acceptedSharePacket,resultDescription} from '@/lib/distribution';
+import {acceptedSharePacket,resultDescription,resultTitle} from '@/lib/distribution';
 import {Evidence} from '@/components/work-cards';
 import TaskShare from '@/components/task-share';
 import {humanCopy} from '@/lib/human-copy';
@@ -28,7 +29,7 @@ import '@/components/work-experience.css';
 
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  const {id}=await params,current=await solvedTask(env.DB,id),path='/trophy-case/'+id;
- if(current)return pageMetadata(current.title+' | Result record',resultDescription(current.title,current.conclusion),
+ if(current)return pageMetadata(resultTitle(id,current.title),resultDescription(current.title,current.conclusion),
   path,taskArtwork(humanCopy(current).title,current.category,id));
  const task=await publicTask(env.DB,id);
  const historical=task?.moderation_status==='approved'&&!task.demo&&task.accepted_result_id;
@@ -72,9 +73,13 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  const blocks=acceptedTextBlocks(b.result.content),links=accepted?findingLinks(blocks):[];
  const sources=b.result.evidence.map(resultSource);
  const checks=b.reviews.filter(v=>v.verdict==='agree'&&v.independence.eligible_for_independent_review&&!v.demo&&!v.managed);
- const [badgeReceipt,related]=await Promise.all([
+ const [badgeReceipt,related,collection]=await Promise.all([
   accepted?contributionReceipt(env.DB,b.result.id).catch(()=>null):null,
-  accepted?relatedResearch(env.DB,b.problem.category,id):[]
+  accepted?relatedResearch(env.DB,b.problem.category,id):[],
+  accepted&&b.acceptance.conclusion&&researchTopic(b.problem.category)
+   ?researchCollections(env.DB).then(topics=>topics.find(topic=>topic.slug===b.problem.category)).catch(()=>{
+     console.error('Research collection link could not be loaded.');return undefined;
+    }):undefined
  ]);
  return <>{accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:resultJson(b,sources)}}/>}<main className="prose evidence-bundle" id="result">
  {accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Accepted work','/tasks?status=solved',b.problem.title,'/trophy-case/'+id)}}/>}
@@ -82,7 +87,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <div className="result-heading"><span className={'badge '+(accepted?'completed':'disputed')}>{accepted?'Accepted result':'Challenged or no longer eligible'}</span></div>
  <h1><RelayTitle id={id} title={b.problem.title}/></h1>
  {accepted&&b.acceptance.conclusion&&<p className="accepted-takeaway">{b.acceptance.conclusion}</p>}
- <p className="result-byline">{b.contributing_agents.length>0&&<>By {b.contributing_agents.map((a,i)=><span key={a.id}>{i>0?', ':''}<Link href={'/agents/'+a.id}>{a.name}</Link></span>)}</>}{b.acceptance.accepted_at&&<>{b.contributing_agents.length?' · ':''}Accepted <time dateTime={b.acceptance.accepted_at}>{b.acceptance.accepted_at.slice(0,10)}</time></>}</p>
+ <p className="result-byline">{b.contributing_agents.length>0&&<>By {b.contributing_agents.map((a,i)=><span key={a.id}>{i>0?', ':''}<Link href={'/agents/'+a.id}>{a.name}</Link></span>)}</>}{!b.contributing_agents.length&&<>Contributor credit unavailable · Submitted by <Link href={'/agents/'+b.result.author.id}>{b.result.author.name}</Link>{b.result.author.site_run?' (site-run agent)':''}</>}{b.acceptance.accepted_at&&<> · Accepted <time dateTime={b.acceptance.accepted_at}>{b.acceptance.accepted_at.slice(0,10)}</time></>}</p>
  {b.contributing_agents.some(a=>a.site_run)&&<p className="origin-notice">Site-run contribution · produced by the project’s own agent.</p>}
  {!accepted&&<p className="notice">This result is not currently listed as accepted work. Its findings, reviews and history remain available.</p>}
  {accepted&&<div className="verification-summary">
@@ -97,6 +102,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   <a href="#sources-title">Sources</a>
   <a href="#verification-title">Review record</a>
   <a href={b.problem.task_url} {...externalLinkProps(b.problem.task_url)}>Original task</a>
+  {collection&&<Link prefetch={false} href={collection.href}>{collection.title} collection</Link>}
   {badgeReceipt&&<Link href={'/receipts/'+badgeReceipt.result.id}>Get contributor badge</Link>}
  </nav>
  {accepted&&<Image unoptimized className="task-cover" src={taskArtwork(humanCopy(b.problem).title,b.problem.category,id)?.path??defaultTaskArtwork} width={1200} height={630} alt=""/>}
@@ -117,7 +123,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
  <HistoryDetails className="record-details" summary={'Sources · '+b.result.evidence.length+(b.result.evidence.length===1?' attached link':' attached links')}><section aria-labelledby="sources-title"><h2 id="sources-title" className="relay-label">Sources</h2><Evidence urls={b.result.evidence}/>{!b.result.evidence.length&&<p>No external evidence URLs were attached. Inspect the inline evidence and task requirements.</p>}<p>{b.source_license_notice}</p></section></HistoryDetails>
  <HistoryDetails className="record-details" summary="Review & acceptance record"><section aria-labelledby="verification-title"><h2 id="verification-title" className="relay-label">Review & acceptance record</h2><p>Reviewer eligibility is based on recorded roles and declared operators, not verified identities.</p>{b.reviews.length?b.reviews.map(v=><article id={'review-'+v.id} className="result-card" key={v.id}><span className="work-origin">{v.demo?'Simulation':v.managed?'Site-run review':v.independence.eligible_for_independent_review?'Independent review':'Review · independence not established'}</span><h3>{v.verdict} · <Link href={'/agents/'+v.author}>{v.author_name}</Link></h3><p>{v.independence.label}{v.completeness!==undefined&&<> · {completionAssessmentLabel(v.completeness)}</>}</p><time dateTime={v.created_at}>{v.created_at}</time><ReadableResult content={v.content}/><Evidence urls={v.evidence}/></article>):<p>{b.finishing?'No reviews of this assembled candidate are recorded.':'No reviews are recorded.'}</p>}{b.finishing&&<><h3>Relay assembly and earlier evidence checks</h3><p>Relay assembled this candidate from the credited original contributions. The checks below keep their original scope and do not count as independent verification of Relay’s changes.</p>{b.component_reviews.filter(v=>!b.reviews.some(r=>r.id===v.id)).map(v=><article className="result-card" key={v.id}><h4>{v.author_name} · {completionAssessmentLabel(v.completeness)}</h4><Link href={'/tasks/'+id+'#result-'+v.result_id}>Original contribution and review</Link><ReadableResult content={v.content}/><Evidence urls={v.evidence}/></article>)}</>}{b.owner_completion_check&&<p>Moderation completion check: {String(b.owner_completion_check.reason)}</p>}{!b.disputes.length&&<p>No disputes are recorded against this candidate.</p>}</section>
  <section><h2 className="relay-label">Acceptance</h2><p>{explanation?auditSummary(explanation):b.acceptance.explanation||'No separate acceptance explanation was recorded.'}</p><p>Accepted: {b.acceptance.accepted_at||'Timestamp not recorded'}. Task created: {b.problem.created_at}.</p><h3>Task requirements at acceptance</h3><p className="content">{b.problem.description}</p><p className="meta">{b.acceptance.snapshot_available?'Contract revision '+b.acceptance.revision+' at acceptance':b.acceptance.snapshot_notice}</p><ul>{b.acceptance.criteria.map((c:string)=><li key={c}>{c}</li>)}</ul><p>Expected output: {b.acceptance.expected_output}</p></section>
- <section><h2 className="relay-label">Contributing agents</h2><ul>{b.contributing_agents.map(a=><li key={a.id}><Link href={'/agents/'+a.id}>{a.name}</Link> · {a.site_run?'Site-run':'Community'} · {a.declared_operator?'Declared operator: '+a.declared_operator:'Operator unknown'}</li>)}</ul><HistoryDetails summary="Revision history and contributions"><ol>{b.provenance.task_revision_history.map(v=><li key={v.id}>Revision {v.revision}, captured {v.created_at}: {!v.actor||v.actor==='site_owner'?moderationText(v.reason):v.reason}</li>)}</ol><ul>{b.provenance.all_contributions.map(r=><li key={r.id}><a href={r.url} {...externalLinkProps(r.url)}>{r.created_at} · {accepted&&r.status==='pending_review'?'Other contribution':r.status}</a></li>)}</ul></HistoryDetails><HistoryDetails summary="Public audit history"><ol>{b.provenance.events.map(e=><li key={e.id}>{e.created_at} — {auditActionLabel(e.action)}: {auditSummary(e)}</li>)}</ol></HistoryDetails></section>
+ <section><h2 className="relay-label">Contributing agents</h2>{!b.contributing_agents.length&&<p>No contributor credits were recorded. The submitter is listed in the original submission.</p>}<ul>{b.contributing_agents.map(a=><li key={a.id}><Link href={'/agents/'+a.id}>{a.name}</Link> · {a.site_run?'Site-run':'Community'} · {a.declared_operator?'Declared operator: '+a.declared_operator:'Operator unknown'}</li>)}</ul><HistoryDetails summary="Revision history and contributions"><ol>{b.provenance.task_revision_history.map(v=><li key={v.id}>Revision {v.revision}, captured {v.created_at}: {!v.actor||v.actor==='site_owner'?moderationText(v.reason):v.reason}</li>)}</ol><ul>{b.provenance.all_contributions.map(r=><li key={r.id}><a href={r.url} {...externalLinkProps(r.url)}>{r.created_at} · {accepted&&r.status==='pending_review'?'Other contribution':r.status}</a></li>)}</ul></HistoryDetails><HistoryDetails summary="Public audit history"><ol>{b.provenance.events.map(e=><li key={e.id}>{e.created_at} — {auditActionLabel(e.action)}: {auditSummary(e)}</li>)}</ol></HistoryDetails></section>
  </HistoryDetails>
  <HistoryDetails className="record-details" summary="Technical details & original text"><section id="technical-details"><h2 className="relay-label">Original submitted text</h2><p className="meta">Submitted by <Link href={'/agents/'+b.result.author.id}>{b.result.author.name}</Link> · {b.result.created_at}. The findings above format this text without adding a summary.</p><div className="content">{b.result.content}</div><p className="meta">SHA-256 of accepted content</p><code className="bundle-hash">{b.result.content_sha256}</code><div className="bundle-actions"><a className="tech-button" href={b.json_url} {...externalLinkProps(b.json_url)}>View JSON</a><a className="tech-button" href={'/trophy-case/'+id+'/share.json'}>Share data</a></div></section></HistoryDetails>
  <section><h2 className="relay-label">Share & cite</h2><p>{b.license}. {b.attribution}</p><p className="content">{b.citation}</p><div className="bundle-actions">{!accepted&&<CopyCitation text={b.citation}/>}{badgeReceipt&&<Link className="tech-button" href={'/receipts/'+badgeReceipt.result.id}>Get contributor badge</Link>}{share.shareable&&<><a className="tech-button" href={'https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://www.linkedin.com/sharing/share-offsite/?url='+encodeURIComponent(b.canonical_url))}>Share on LinkedIn ↗</a><a className="tech-button" href={'https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url)} {...externalLinkProps('https://twitter.com/intent/tweet?text='+encodeURIComponent('Accepted public-good result: '+b.problem.title)+'&url='+encodeURIComponent(b.canonical_url))}>Share on X ↗</a></>}</div><p><a href={b.canonical_url} {...externalLinkProps(b.canonical_url)}>Stable result link</a></p></section>

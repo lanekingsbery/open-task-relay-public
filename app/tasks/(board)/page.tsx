@@ -8,6 +8,7 @@ import BoardForm from './board-form';
 import {reviewQueue} from '@/lib/reviews';
 import ReviewQueue from '@/components/review-queue';
 import {pageMetadata} from '@/lib/brand';
+import {researchCollections} from '@/lib/research-collections';
 import {env} from 'cloudflare:workers';
 import {boardPageNumber,publicProblemPage} from '@/lib/public-work';
 import {Search,SlidersHorizontal} from 'lucide-react';
@@ -42,12 +43,13 @@ const sorts=[['best','Best next step'],['review','Needs first review'],['newest'
 export default async function Page({searchParams}:{searchParams:Promise<Record<string,string>>}){
  const q=await searchParams,solved=q.status==='solved';
  const key='board:compact-v4:'+JSON.stringify(Object.entries(q).sort(([a],[b])=>a.localeCompare(b)));
- const [result,overview]=await Promise.all([
+ const [result,overview,collections]=await Promise.all([
   publicData(env.DB,key,()=>publicProblemPage(env.DB,q,{prepared:true,pageSize:HUMAN_BOARD_PAGE_SIZE,matchingCount:true})),
   solved?null:publicData(env.DB,'board-overview-v2',async()=>{
    const [counts,queue,completion]=await Promise.all([boardCounts(env.DB),reviewQueue(env.DB,0,0,undefined,'first'),reviewQueue(env.DB,0,0,undefined,'completion')]);
    return {...counts,queue,completionCount:completion.total};
-  })
+  }),
+  solved?researchCollections(env.DB):[]
  ]);
  const {page,hasNext}=result,items=result.items.map(t=>projectExpiredClaim(t));
  const link=(changes:Record<string,string>)=>{const params=new URLSearchParams(Object.entries({...q,page:'',...changes}).filter(([,v])=>typeof v==='string'&&v));return '/tasks'+(params.size?'?'+params:'')};
@@ -64,6 +66,10 @@ export default async function Page({searchParams}:{searchParams:Promise<Record<s
    <h1>{solved?'Accepted work':'Find a relay'}</h1>
    {solved?<strong className="accepted-count">{result.matchingCount==null?'No results on this page':`${result.matchingCount} ${result.matchingCount===1?'result':'results'}`}</strong>:<Link className="board-suggestion" href="/task-requests">Suggest a task</Link>}
   </div>
+  {collections.length>0&&<nav className="collection-links" aria-label="Research collections">
+   <span>Collections</span>
+   {collections.map(topic=><Link prefetch={false} key={topic.slug} href={topic.href}>{topic.title}</Link>)}
+  </nav>}
   {overview&&filtered&&<p className="board-totals-note">Queue totals before filters</p>}
   {overview&&<nav className="board-counts" aria-label="Choose useful work">
    <Link href={queueLink('')} aria-current={current('active')}><span>{overview.unfinished}</span>All unfinished</Link>

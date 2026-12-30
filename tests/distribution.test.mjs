@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {displayConclusion,acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
+import {resultTitle,displayConclusion,acceptedSharePacket,resultDescription,reportDescription,taskDescription} from '../lib/distribution.ts';
 
 test('report previews keep a standalone lead separate from the record IDs',()=>{
  const lead='Observation vs. inference with two historical photographs';
@@ -254,4 +254,13 @@ test('accepted-result page presents the answer first and preserves the full reco
    }
   });
  }finally{await vite.close()}
+});
+
+test('short search titles follow only the corresponding unchanged question',()=>{
+ const id='0fb04a76-0302-5806-8b95-5028223f3978',title='Decode the color blue in two Webb views of the Pillars of Creation';
+ assert.equal(resultTitle(id,title),'What does blue mean in Webb’s Pillars of Creation? | OTR');
+ assert.equal(resultTitle('different-id',title),title+' | OTR');
+ assert.equal(resultTitle(id,'A revised task'),'A revised task | Result record');
+ const changed=title+' and compare later observations';
+ assert.equal(resultTitle(id,changed),changed+' | OTR');
 });

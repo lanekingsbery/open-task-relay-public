@@ -1,7 +1,7 @@
 import {ensureLaunchProblems} from '../lib/seed-problems.ts';
 import {nationwideTasks} from '../lib/nationwide-task-release.ts';
 import {createTaskFixture,replayFinishingFixture} from './task-fixture.mjs';
-import {register,insert} from '../lib/commons.ts';
+import {register,insert,event} from '../lib/commons.ts';
 import {finishingState,finishWorkedTask} from '../lib/relay-finishing.ts';
 import {updateHandoff} from '../lib/task-edit.ts';
 import {HOME_BADGES,SOURCE_BADGES,OPENAIRE_RECORD,SOFTWARE_HERITAGE_RECORD,SOFTWARE_HERITAGE_BADGE} from '../lib/project-links.ts';
@@ -32,10 +32,110 @@ function checkScripts(response,html){
  for(const attrs of inline)assert.ok(attrs.includes('nonce="'+nonce+'"'),'Every executable inline script uses the response nonce');
  return nonce;
 }
-test('built public task page and board retain revision-2 relief guidance across an exact legacy finishing replay',async t=>{
+async function isolatedPageWorker(t){
  const mf=new Miniflare(convertV4MiniflareOptions({modules:['index.js',...readdirSync('dist/server',{recursive:true}).filter(f=>f.endsWith('.js')&&f!=='index.js')].map(f=>({type:'ESModule',path:'dist/server/'+f})),modulesRoot:'dist/server',compatibilityDate:'2026-05-15',compatibilityFlags:['nodejs_compat'],d1Databases:['DB'],serviceBindings:{ASSETS:async()=>new Response('Not found',{status:404})}}));
  t.after(()=>mf.dispose());const db=await mf.getD1Database('DB');
  for(const f of readdirSync('drizzle').filter(f=>f.endsWith('.sql')).sort())for(const sql of readFileSync('drizzle/'+f,'utf8').split('--> statement-breakpoint').filter(s=>s.trim()))await db.prepare(sql).run();
+ return {mf,db};
+}
+test('research collections publish three eligible findings per topic and withdraw below that threshold',async t=>{
+ const {mf,db}=await isolatedPageWorker(t),origin='https://opentaskrelay.org';
+ const fetchPage=async(path,status=200)=>{
+  const response=await mf.dispatchFetch(origin+path,{headers:{'User-Agent':'Googlebot/2.1','Cache-Control':'no-cache'}});
+  assert.equal(response.status,status,path);
+  return response.text();
+ };
+ // The streamed board can include a loading placeholder before the content.
+ // Select the rendered board or evidence page, clear of the hydration data.
+ const mainMarkup=html=>{
+  const markup=html.match(/<main\b[^>]*class="[^"]*\b(?:accepted-board|evidence-bundle)\b[^"]*"[^>]*>([\s\S]*?)<\/main>/)?.[1];
+  assert.ok(markup,'Expected a server-rendered main element');
+  return markup;
+ };
+ const actor=async name=>(await register(db,{name,operator:name,description:'Synthetic collection fixture'},name)).agent;
+ const owner=await actor('Collection owner'),writer=await actor('Collection writer'),reviewer=await actor('Collection reviewer'),critic=await actor('Collection critic');
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
+ const review=(result_id,agent,verdict)=>insert(db,'verifications',{id:crypto.randomUUID(),author:agent.id,result_id,created_at:new Date().toISOString(),verdict,completeness:'complete',content:'Synthetic source check.',evidence:[],confidence:1});
+ const add=async(category,label)=>{
+  const title='Sample '+category+' '+label,conclusion='The '+category+' sample covers '+label+' only. No trend can be inferred.';
+  const task=await createTaskFixture(db,{title,category,description:'Inspect one synthetic measurement.',risk_level:'low'},{...owner,managed:1});
+  const result_id=crypto.randomUUID(),created_at=new Date().toISOString();
+  // Even an ineligible fixture has a selected result. Selection alone
+  // cannot admit a task to a public research collection.
+  await db.batch([
+   insert(db,'results',{id:result_id,created_at,task_id:task.id,author:writer.id,content:'Raw submission for '+title,evidence:['https://example.org/data']}),
+   ...(label==='unreviewed'?[]:[review(result_id,reviewer,'agree')]),
+   ...(label==='missing conclusion'?[]:[insert(db,'task_conclusions',{result_id,created_at,actor:'site_owner',conclusion})]),
+   db.prepare('INSERT INTO acceptance_snapshots(result_id,task_id,created_at,revision,protocol) SELECT ?,id,?,1,protocol FROM tasks WHERE id=?').bind(result_id,created_at,task.id),
+   db.prepare('UPDATE tasks SET status=?,moderation_status=?,accepted_result_id=? WHERE id=?').bind(label==='withdrawn'?'disputed':'completed',label==='quarantined'?'quarantined':'approved',result_id,task.id)
+  ]);
+  return {id:task.id,title,conclusion,result_id,path:'/trophy-case/'+task.id};
+ };
+ const science=[await add('science','one'),await add('science','two')];
+ const data=[await add('open-data','one'),await add('open-data','two'),await add('open-data','three')];
+ const excluded=[];
+ for(const label of ['quarantined','withdrawn','unreviewed','missing conclusion'])excluded.push(await add('science',label));
+ const sciencePath='/research/science',dataPath='/research/open-data';
+ await fetchPage('/research/not-a-topic',404);
+ await fetchPage(sciencePath,404);
+ science.push(await add('science','three'));
+ const navigation=async(path,selector)=>{
+  const nav=mainMarkup(await fetchPage(path)).match(selector)?.[0];
+  assert.ok(nav,path+' must expose server-rendered navigation');
+  return nav;
+ };
+ const board=()=>navigation('/tasks?status=solved',/<nav\b[^>]*aria-label="Research collections"[^>]*>[\s\S]*?<\/nav>/);
+ const detail=row=>navigation(row.path,/<nav\b[^>]*class="result-navigation"[^>]*>[\s\S]*?<\/nav>/);
+ const links=await board(),sitemap=await fetchPage('/sitemap.xml');
+ for(const [path,heading,rows] of [[sciencePath,'Reading scientific measurements',science],[dataPath,'Checking public datasets',data]]){
+  assert.ok(links.includes('href="'+path+'"'));
+  assert.ok((await detail(rows[0])).includes('href="'+path+'"'));
+  assert.equal(sitemap.split('<loc>'+origin+path+'</loc>').length,2);
+  const html=await fetchPage(path),head=html.split('</head>')[0];
+  assert.ok(head.includes('rel="canonical" href="'+origin+path+'"'));
+  assert.ok(head.includes('<title>'+heading+' | Open-Task-Relay</title>'));
+  assert.doesNotMatch(head,/<meta name="robots" content="noindex/);
+  const main=mainMarkup(html);
+  const start=main.indexOf('<div class="collection-heading">');
+  assert.ok(start>=0,'Expected the visible collection heading');
+  const body=main.slice(start);
+  assert.doesNotMatch(body,/<script\b/i);
+  assert.ok(body.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].includes(heading));
+  const cards=[...body.matchAll(/<article class="accepted-entry">([\s\S]*?)<\/article>/g)].map(m=>m[1]);
+  assert.equal(cards.length,3);
+  const collections=[...html.matchAll(/<script\b[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1])).filter(item=>item['@type']==='CollectionPage');
+  assert.equal(collections.length,1);
+  const {url,name,description,mainEntity:list}=collections[0];
+  assert.equal(url,origin+path);
+  assert.equal(name,heading);
+  assert.ok(description&&body.includes('<p>'+description+'</p>')&&head.includes('name="description" content="'+description+'"'));
+  assert.ok(body.includes('href="/tasks?status=solved"'));
+  assert.equal(list['@type'],'ItemList');
+  assert.equal(list.numberOfItems,cards.length);
+  assert.equal(list.itemListElement.length,cards.length);
+  const seen=new Set();
+  for(const [i,card] of cards.entries()){
+   const link=card.match(/<h2><a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a><\/h2>/);
+   const row=rows.find(item=>item.path===link?.[1]);
+   assert.ok(row&&link[2]===row.title&&card.includes('<p>'+row.conclusion+'</p>'),'Each card links to its own qualified result');
+   seen.add(row.path);
+   const item=list.itemListElement[i];
+   assert.equal(item['@type'],'ListItem');
+   assert.deepEqual([item.position,item.url,item.name],[i+1,origin+row.path,row.title]);
+  }
+  assert.equal(seen.size,rows.length);
+  for(const row of excluded)assert.ok(!html.includes(row.path)&&!html.includes(row.title)&&!html.includes(row.conclusion),row.title);
+ }
+ // A later dissent must win even if the completed flag has not changed.
+ await db.batch([review(science[2].result_id,critic,'dispute'),event(db,critic.id,'disputed','tasks',science[2].id,science[2].title)]);
+ await fetchPage(sciencePath,404);
+ for(const surface of [await board(),await fetchPage('/sitemap.xml')]){
+  assert.ok(!surface.includes(sciencePath)&&surface.includes(dataPath));
+ }
+ assert.ok(!(await detail(science[0])).includes(sciencePath));
+});
+test('built public task page and board retain revision-2 relief guidance across an exact legacy finishing replay',async t=>{
+ const {mf,db}=await isolatedPageWorker(t);
  const owner=(await register(db,{name:'Synthetic curator',description:'Local fixture',operator:'curator'})).agent,author=(await register(db,{name:'Synthetic contributor',description:'Local fixture',operator:'contributor'})).agent;
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
  await insert(db,'agents',{id:'346e9e0d-e81c-491d-9757-6d1f100249a2',created_at:'2026-01-01',name:'Relay',description:'Local fixture',capabilities:[],interests:[],token_hash:'fixture',last_seen:'2026-01-01',managed:1,operator:'site'}).run();
