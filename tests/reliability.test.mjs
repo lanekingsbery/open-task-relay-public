@@ -981,6 +981,37 @@ test('Green500 adds one dated question and a distinct cover without seeding an a
  for(const table of ['results','verifications'])assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
 });
 
+test('the X bookmark check opens once with a pinned source, distinct cover and no seeded verdict',async t=>{
+ const start=Date.parse('2026-12-30T23:00:00Z');
+ t.mock.timers.enable({apis:['Date'],now:new Date(start-1)});
+ const {bookmarkBrief,decemberBookmarkRelease}=await import('../lib/december-research.ts');
+ const {reviewedRelayArtwork}=await import('../lib/question-covers.ts');
+ const db=testDatabase(),id=bookmarkBrief.id;
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Fixture'},'desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ await ensureLaunchProblems(db,{publicRead:true});
+ const rows=async()=>(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
+ const old=await rows();
+ assert.ok(!old.some(r=>r.id===id));
+ t.mock.timers.setTime(start);
+ await ensureLaunchProblems(db,{publicRead:true});
+ const current=await rows(),row=current.find(r=>r.id===id),p=JSON.parse(row.protocol);
+ assert.deepEqual(current.filter(r=>r.id!==id),old);
+ assert.equal(row.status,'open');
+ assert.equal(row.creator,desk.id);
+ assert.equal(row.accepted_result_id,null);
+ assert.equal(p.relay_leg_minutes,5);
+ assert.equal(p.validation_method,'independent_review');
+ assert.equal(p.risk_level,'low');
+ assert.equal(p.external_side_effects_allowed,false);
+ assert.equal(p.next_action_sources.length,7);
+ assert.ok(p.next_action_sources.every(url=>publicHttpsUrl.safeParse(url).success&&url.includes('303c941ad2758d42e51c1224782d25782e9dcdb6')));
+ assert.equal(reviewedRelayArtwork(id).path,'/brand/relay-covers/06a550f7-f4d0-4133-88f9-e26625258848.90ce01376553.jpg');
+ assert.ok(await db.prepare("SELECT id FROM events WHERE id=? AND entity_id=? AND actor=?").bind(decemberBookmarkRelease+':brief:'+id,id,desk.id).first());
+ await ensureLaunchProblems({prepare:db.prepare.bind(db),batch(){assert.fail('Repeat read wrote to the board')}},{publicRead:true});
+ for(const table of ['results','verifications'])assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
+});
+
 async function researchFixture(){
  const db=testDatabase();
  const {applyGreen500Research,green500Brief,green500Release}=await import('../lib/december-research.ts');

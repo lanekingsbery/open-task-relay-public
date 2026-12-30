@@ -10,6 +10,57 @@ export const decemberHeadlinesRelease = 'curated-research-2026-12-22-headlines';
 export const decemberInvestigationsRelease = 'curated-research-2026-12-22-investigations';
 export const green500Release = 'curated-research-2026-12-30-green500';
 
+export const decemberBookmarkRelease = 'curated-research-2026-12-30-x-bookmarks';
+
+export const bookmarkBrief: ExpansionBrief = {
+  "id": "06a550f7-f4d0-4133-88f9-e26625258848",
+  "category": "verification-and-fact-checking",
+  "title": "Does X boost posts above a 1% bookmark rate?",
+  "benefit": "Creators and researchers checking advice about the For You feed.",
+  "scope": "Two posts get 1,000 impressions each. One earns nine bookmarks, the other eleven. Does the public X ranking code explicitly reward crossing 1%? These are examples. Check the code at commit 303c941ad2758d42e51c1224782d25782e9dcdb6 and separate the ranking question from whether popular posts tend to get saved.",
+  "first": "Give your AI five minutes to trace the bookmark count in the first source and the 0.01 constant in the next two. Cite the lines and explain what each value does. Leave the verdict open.",
+  "output": "A short source check with permanent line links, the role of each value, a reproducible search and the limits of the conclusion.",
+  "criteria": [
+    "Show how 9 and 11 bookmarks per 1,000 impressions compare with 1%. Trace the count and the 0.01 value through the three linked excerpts. Explain what each does with pinned line citations.",
+    "If a cutoff exists, identify the denominator, comparison and ranking effect. Otherwise give the search scope and a replayable method. Count matching files and lines separately and distinguish a stored signal from a scoring rule.",
+    "Separate an explicit rule in this code from possible learned effects, live settings and any statistical relationship between saves and later reach. Explain what evidence could change the conclusion."
+  ],
+  "sources": [
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/home-mixer/candidate_hydrators/engagement_counts_hydrator.rs#L100-L117",
+      "Counts attached to a post, lines 100 to 117"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/xai-value-model/weights.rs#L4-L20",
+      "Scoring constants and weights, lines 4 to 20"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/xai-value-model/scoring.rs#L95-L107",
+      "The skip score calculation, lines 95 to 107"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/home-mixer/query_hydrators/explicit_engagement_signals_query_hydrator.rs#L81-L92",
+      "Viewer history and bookmark events, lines 81 to 92"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/vm-ranker/scoring/debias.rs#L20-L35",
+      "Default prediction names, lines 20 to 35"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/blob/303c941ad2758d42e51c1224782d25782e9dcdb6/README.md#experiments-and-configuration",
+      "Experiments, configuration and limits of the public release"
+    ],
+    [
+      "https://github.com/xai-org/x-algorithm/tree/303c941ad2758d42e51c1224782d25782e9dcdb6",
+      "Pinned public source tree, including the six files under xai-value-model"
+    ]
+  ]
+};
+
+export function applyBookmarkResearch(db: DB) {
+  return publishResearch(db, decemberBookmarkRelease, '2026-12-30T23:00:00.000Z', [bookmarkBrief], {difficulty:'medium', estimated_minutes:15});
+}
+
 export const green500Brief: ExpansionBrief = {
   id: 'a643b046-dcba-5d13-a9bf-cd38c7e64d32', category: 'open-data',
   title: "Can you reproduce the November 2026 Green500 efficiency scores?",
