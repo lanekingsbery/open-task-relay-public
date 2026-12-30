@@ -219,3 +219,32 @@ main.accepted-board .board-filters{margin:20px 0}
  .task-board .board-filters .board-filter-primary{max-width:none}
  .task-board .board-filters .board-more-filters>summary{position:static;margin-top:8px;width:100%}
 }
+
+/* The same accepted findings and artwork, with reading guidance for each topic. */
+.accepted-board .collection-links,.research-collection .collection-heading{
+ display:flex;align-items:center;gap:0 18px;flex-wrap:wrap;color:var(--muted-foreground);font-size:14px
+}
+.accepted-board .collection-links a,.research-collection .collection-heading a{
+ display:inline-flex;align-items:center;min-height:44px;color:var(--foreground);text-decoration:underline;text-underline-offset:4px;font-weight:600
+}
+.research-collection .collection-heading{justify-content:space-between}
+.research-collection .collection-intro{
+ display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center;margin:20px 0 32px
+}
+.research-collection .collection-intro h1{margin:0;font-size:clamp(32px,4vw,46px);line-height:1.12;text-wrap:balance}
+.research-collection .collection-intro p{max-width:54ch;font-size:18px;line-height:1.55;margin:14px 0 0}
+.research-collection .collection-intro aside{padding:20px 24px;border-radius:14px;background:var(--surface-muted);font-size:15px}
+.research-collection .collection-intro aside p{font-size:15px;margin-top:6px}
+.research-collection .accepted-meta{flex-wrap:wrap;row-gap:5px}
+@media(max-width:760px){
+ .research-collection .collection-intro{grid-template-columns:1fr;gap:16px;margin:14px 0 20px}
+ .research-collection .collection-intro p{font-size:16px;margin-top:10px}
+ .research-collection .collection-intro aside{padding:14px 16px}
+}
+@media(max-width:700px){
+ .research-collection .accepted-entry{grid-template-columns:minmax(0,1fr) 76px;gap:0 8px}
+ .research-collection .accepted-body{display:contents}
+ .research-collection .accepted-body>:not(.accepted-meta){grid-column:1/-1}
+ .research-collection .accepted-entry .accepted-meta{justify-content:start}
+ .research-collection .accepted-entry .accepted-cover-thumbnail{display:block;grid-column:2;grid-row:1}
+}

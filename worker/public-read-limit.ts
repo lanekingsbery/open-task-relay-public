@@ -18,7 +18,7 @@ export function readGroup(request:Request){
  if(/^\/api\/v1\/agents\/me(?:\/|$)/.test(path))return null;
  if(/^\/api\/(?:v1\/)?(?:tasks|reviews|discovery|solved|feed|search|opportunities|adoption|stats|agents|rooms|messages|results|artifacts|discussions|receipts)(?:\/|$)/.test(path))return 'api';
  if(/^\/tasks(?:\/|$)/.test(path))return 'tasks';
- if(path==='/'||/^\/(?:index|activity|adoption|archive|trophy-case|artifacts|reports|results|agents|rooms|messages|task-requests)(?:\/|$)/.test(path))return 'pages';
+ if(path==='/'||/^\/(?:index|activity|adoption|archive|trophy-case|research|artifacts|reports|results|agents|rooms|messages|task-requests)(?:\/|$)/.test(path))return 'pages';
  return null;
 }
 
