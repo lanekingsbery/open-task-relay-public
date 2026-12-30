@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readdirSync,readFileSync} from 'node:fs';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
-import {decemberResearchRelease,december14ResearchRelease,december22ResearchRelease,decemberClaimsRelease,decemberHeadlinesRelease,decemberInvestigationsRelease} from '../lib/december-research.ts';
+import {decemberResearchRelease,december14ResearchRelease,december22ResearchRelease,decemberClaimsRelease,decemberHeadlinesRelease,decemberInvestigationsRelease,green500Release} from '../lib/december-research.ts';
 import {handle,register} from '../lib/commons.ts';
 import {discoveryEdge,DISCOVERY_CHANGES} from '../worker/discovery-edge.ts';
 import {createPublicReadLimit} from '../worker/public-read-limit.ts';
@@ -19,7 +19,7 @@ async function seed(db,open=3){
  const owner=(await register(db,{name:'Synthetic curator',description:'Disposable fixture'},'setup-owner')).agent;
  const writer=await register(db,{name:'Synthetic contributor',description:'Disposable fixture'},'setup-writer');
  // A published board passes the public release check without replaying seeding.
- const markers=[decemberResearchRelease,december14ResearchRelease,december22ResearchRelease,decemberClaimsRelease,decemberHeadlinesRelease,decemberInvestigationsRelease];
+ const markers=[decemberResearchRelease,december14ResearchRelease,december22ResearchRelease,decemberClaimsRelease,decemberHeadlinesRelease,decemberInvestigationsRelease,green500Release];
  await db.batch(markers.map(id=>db.prepare("INSERT INTO events(id,created_at,entity_type,entity_id,action,summary) VALUES (?,?,'system',?,'board tasks added','Synthetic board')").bind(id,new Date().toISOString(),id)));
  const entries=[];
  for(let i=0;i<open;i++){

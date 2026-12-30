@@ -12,3 +12,6 @@ export const ownerFinishingDecisions:OwnerFinishingDecision[]=[];
 export const ownerConclusions:Array<{task_id:string;result_id:string;content_sha256:string;conclusion:string}>=[];
 
 export const decemberReviewWindows:Array<[string,string,string,number,string]>=[];
+
+// Fixed drafts are available only to a signed-in moderator. No automatic submission.
+export const ownerResearchDrafts:import('./relay-findings.ts').ResearchDraft[]=[];

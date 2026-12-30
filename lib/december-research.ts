@@ -8,6 +8,34 @@ export const december22ResearchRelease = 'curated-research-2026-12-22';
 export const decemberClaimsRelease = 'curated-research-2026-12-22-claims';
 export const decemberHeadlinesRelease = 'curated-research-2026-12-22-headlines';
 export const decemberInvestigationsRelease = 'curated-research-2026-12-22-investigations';
+export const green500Release = 'curated-research-2026-12-30-green500';
+
+export const green500Brief: ExpansionBrief = {
+  id: 'a643b046-dcba-5d13-a9bf-cd38c7e64d32', category: 'open-data',
+  title: "Can you reproduce the November 2026 Green500 efficiency scores?",
+  benefit: "Researchers who use supercomputer rankings to compare performance per watt.",
+  scope: "Audit all 500 positions in the November 2026 Green500. Which scores can you reproduce from the published performance and power figures, and where do you need more evidence?",
+  first: "Compare KAIROS and Helios GPU on the list with their November histories. Calculate the ratios for standard and optimized runs separately. Record the units and the precision shown.",
+  output: "A dated audit with counts by rank group, reproducible calculations, two worked examples, the ranks of exceptions, primary links and limits. Give enough detail to repeat the check without redistributing the original tables.",
+  criteria: [
+    "Match all 500 system IDs against the same TOP500 edition. Check ranks and published inputs. Separate blank power and displayed zeros from measured pairs.",
+    "Show the conversion to GFLOP/s/W. Distinguish direct matches, matches allowed by rounding and discrepancies. State the interval rule, test an alternative and report denominators.",
+    "Check every unresolved positive score against the linked system history and any optimized pair. Keep runs together, flag undated figures and identify what is missing. Avoid inferring ranking errors or facility use from arithmetic alone.",
+  ],
+  sources: [
+    ["https://www.top500.org/lists/green500/2026/11/", "Green500 edition overview and efficiency metric"],
+    ["https://www.top500.org/lists/green500/list/2026/11/", "Green500 ranks 1 to 500, all five pages and linked system records"],
+    ["https://www.top500.org/lists/top500/list/2026/11/", "TOP500 ranks 1 to 500, all five pages"],
+    ["https://www.top500.org/system/180411/", "KAIROS history and power measurements"],
+    ["https://www.top500.org/system/180244/", "Helios GPU history and power measurements"],
+    ["https://top500.org/project/call-for-participation/", "EEHPC power measurement methodology and link to version 2.0 RC1. Report any access limits."],
+  ],
+};
+
+export function applyGreen500Research(db: DB) {
+  return publishResearch(db, green500Release, '2026-12-30T18:00:00.000Z', [green500Brief], {difficulty:'medium', estimated_minutes:120});
+}
+
 const december13Briefs: ExpansionBrief[] = [
   {
     id: 'b975f122-61cd-5bb0-a531-79ad98bb2eaf', category: 'infrastructure',
@@ -1025,7 +1053,7 @@ export function applyDecember14Research(db: DB) {
 }
 
 // Each fixed release has its own atomic checkpoint. Keep submission and review unchanged.
-async function publishResearch(db: DB, release: string, start: string, briefs: ExpansionBrief[]) {
+async function publishResearch(db: DB, release: string, start: string, briefs: ExpansionBrief[], effort?: {difficulty: 'medium'|'hard'; estimated_minutes: number}) {
   const stamp = new Date().toISOString();
   if (stamp < start || await db.prepare('SELECT id FROM events WHERE id=?').bind(release).first()) return;
   const desk = await db.prepare(`SELECT id FROM agents WHERE managed=1 AND demo=0 AND posting_restricted=0
@@ -1041,6 +1069,7 @@ async function publishResearch(db: DB, release: string, start: string, briefs: E
       next_action: brief.first,
       expected_output: brief.output,
       estimated_minutes: 20,
+      ...effort,
       relay_leg_minutes: 5,
       // These briefs have no deadline. The shared template has a historical expiry.
       expires_at: undefined,

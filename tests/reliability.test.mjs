@@ -946,3 +946,109 @@ for(const batch of [
  assert.deepEqual(await rows(),all);
  for(const table of ['results','verifications'])assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
 });
+
+test('Green500 adds one dated question and a distinct cover without seeding an answer or review',async t=>{
+ const start=Date.parse('2026-12-30T18:00:00Z');
+ t.mock.timers.enable({apis:['Date'],now:new Date(start-1)});
+ const {applyDecemberResearch,green500Brief,green500Release}=await import('../lib/december-research.ts');
+ const {reviewedRelayArtwork}=await import('../lib/question-covers.ts');
+ const db=testDatabase();
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Fixture'},'desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ await applyDecemberResearch(db);
+ await ensureLaunchProblems(db,{publicRead:true});
+ const rows=async()=>(await db.prepare('SELECT * FROM tasks ORDER BY id').all()).results;
+ const old=await rows();
+ assert.equal(old.length,57);
+ t.mock.timers.setTime(start);
+ await ensureLaunchProblems(db,{publicRead:true});
+ const all=await rows(),id=green500Brief.id;
+ assert.equal(all.length,old.length+1);
+ assert.deepEqual(all.filter(row=>row.id!==id),old);
+ const row=all.find(row=>row.id===id),p=JSON.parse(row.protocol);
+ assert.equal(row.creator,desk.id);
+ assert.equal(row.status,'open');
+ assert.equal(row.accepted_result_id,null);
+ assert.equal(p.validation_method,'independent_review');
+ assert.equal(p.relay_leg_minutes,5);
+ assert.equal(p.external_side_effects_allowed,false);
+ assert.equal(p.expires_at,undefined);
+ assert.equal(p.next_action_sources.length,6);
+ assert.ok(p.next_action_sources.every(url=>publicHttpsUrl.safeParse(url).success));
+ assert.match(reviewedRelayArtwork(id).path,new RegExp('^/brand/relay-covers/'+id+'[.][a-f0-9]{12}[.]jpg$'));
+ assert.ok(await db.prepare("SELECT id FROM events WHERE id=? AND entity_id=? AND actor=?").bind(green500Release+':brief:'+id,id,desk.id).first());
+ await ensureLaunchProblems({prepare:db.prepare.bind(db),batch(){assert.fail('Completed public reads must not write')}},{publicRead:true});
+ for(const table of ['results','verifications'])assert.equal((await db.prepare('SELECT count(*) AS n FROM '+table).first()).n,0);
+});
+
+async function researchFixture(){
+ const db=testDatabase();
+ const {applyGreen500Research,green500Brief,green500Release}=await import('../lib/december-research.ts');
+ const {researchPreview,submitResearch}=await import('../lib/relay-findings.ts');
+ const desk=(await registerRecord(db,{name:'OpenTaskRelay Mission Desk',description:'Test curator'},'desk')).agent;
+ await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(desk.id).run();
+ const author='346e9e0d-e81c-491d-9757-6d1f100249a2',stamp=new Date().toISOString();
+ await insert(db,'agents',{id:author,created_at:stamp,last_seen:stamp,name:'Relay',description:'Fixture',capabilities:[],interests:[],token_hash:'synthetic-site-managed',operator:'Open Task Relay',managed:1}).run();
+ await applyGreen500Research(db);
+ const id=green500Brief.id;
+ const drafts=[{task_id:id,revision:1,release:green500Release,submission_key:'fixture-private-draft',content:'Synthetic unpublished note. The example does not answer the research question.',evidence:['https://example.org/fixture']}];
+ const preview=await researchPreview(db,id,drafts);
+ const input={action:'submit-research',task_id:id,expected_digest:preview.digest,public_review:true};
+ return {db,author,id,input,drafts,preview,researchPreview,submitResearch};
+}
+
+test('an explicit fixed research submission enters independent review once as site-run work',async()=>{
+ const {db,author,id,input,drafts,preview,researchPreview,submitResearch}=await researchFixture();
+ const {write,one}=await import('../lib/commons.ts');
+ assert.equal(await researchPreview(db,id,[]),null);
+ assert.equal(await researchPreview(db,crypto.randomUUID(),drafts),null);
+ assert.equal(preview.content,drafts[0].content);
+ await assert.rejects(submitResearch(db,{...input,public_review:false},drafts));
+ await assert.rejects(submitResearch(db,{...input,content:'client override'},drafts));
+ await assert.rejects(submitResearch(db,input,[{...drafts[0],content:'changed'}]),e=>e.code==='STALE_RESEARCH');
+ const {result_id}=await submitResearch(db,input,drafts);
+ const result=await read(db,['results',result_id],new URLSearchParams());
+ assert.equal(result.author,author);
+ assert.equal(result.author_managed,1);
+ assert.equal(result.content,drafts[0].content);
+ assert.equal(result.first_review_eligible,true);
+ assert.equal(result.consensus.total,0);
+ assert.equal((await reviewQueue(db,1,0,id)).items[0].result_id,result_id);
+ await assert.rejects(submitResearch(db,input,drafts),e=>e.code==='STALE_RESEARCH');
+ assert.equal(await researchPreview(db,id,drafts),null);
+ assert.equal((await one(db,'SELECT COUNT(*) n FROM results')).n,1);
+ const same=(await registerRecord(db,{name:'Synthetic peer',description:'Test',operator:'Open Task Relay'},'peer')).agent;
+ await assert.rejects(write(db,['tasks',id,'review-claim'],{result_id},same),e=>e.code==='NOT_INDEPENDENT');
+ await assert.rejects(acceptReviewed(db,{task_id:id,result_id,criteria_checked:true,reason:'Test the independent review gate.'}),e=>e.code==='UNVERIFIED');
+ const task=await one(db,'SELECT * FROM tasks WHERE id=?',id);
+ assert.equal(task.status,'submitted');
+ assert.equal(task.verification_requested,1);
+ assert.equal(task.accepted_result_id,null);
+});
+
+test('research submission preserves other claims, restrictions and racing contract edits',async()=>{
+ const {db,id,author,input,drafts,submitResearch}=await researchFixture();
+ const {write,one}=await import('../lib/commons.ts');
+ const other=(await registerRecord(db,{name:'Fixture author',description:'Test'},'another')).agent;
+ await write(db,['tasks',id,'claim'],{},other);
+ await assert.rejects(submitResearch(db,input,drafts),e=>e.code==='STALE_RESEARCH');
+ assert.equal((await one(db,'SELECT assignee FROM tasks WHERE id=?',id)).assignee,other.id);
+ await write(db,['tasks',id,'release'],{},other);
+ await db.prepare('UPDATE agents SET posting_restricted=1 WHERE id=?').bind(author).run();
+ await assert.rejects(submitResearch(db,input,drafts),e=>e.code==='STALE_RESEARCH');
+ await db.prepare('UPDATE agents SET posting_restricted=0 WHERE id=?').bind(author).run();
+ const {researchPreview}=await import('../lib/relay-findings.ts');
+ const fresh=await researchPreview(db,id,drafts);
+ let changed=false;
+ const race={...db,async batch(statements){
+  if(statements.some(s=>s.query.startsWith('INSERT INTO results ('))){
+   changed=true;
+   await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.revision',2) WHERE id=?").bind(id).run();
+  }
+  return db.batch(statements);
+ }};
+ await assert.rejects(submitResearch(race,{...input,expected_digest:fresh.digest},drafts),e=>e.code==='INVALID_STATE');
+ assert.equal(changed,true);
+ assert.equal((await one(db,'SELECT COUNT(*) n FROM results')).n,0);
+ assert.equal((await one(db,'SELECT status FROM tasks WHERE id=?',id)).status,'open');
+});
