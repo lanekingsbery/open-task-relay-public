@@ -78,7 +78,7 @@ test('both installed Miniflare paths retain HTTP 421 with no Location for alias 
   const {version,dependencies}=fromMiniflare('miniflare/package.json');
   assert.equal(version,declared.miniflare,`${parent} must load its pinned Miniflare`);
   for(const [load,requested] of [[fromParent,declared.ws],[fromMiniflare,dependencies.ws]]){
-   if(requested) assert.equal(load('ws/package.json').version,requested==='8.21.0'?'8.23.0':requested,`${parent} must retain compatible ws`);
+   if(requested) assert.equal(load('ws/package.json').version,['8.21.0','8.23.0','8.23.1'].includes(requested)?'8.23.4':requested,`${parent} must retain compatible ws`);
   }
   const expectedUndici=dependencies.undici==='7.29.0'?'7.30.1':dependencies.undici;
   assert.equal(fromMiniflare('undici/package.json').version,expectedUndici,`Miniflare ${version} must load its compatible Undici`);

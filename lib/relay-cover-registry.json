@@ -7,6 +7,10 @@
     "alt": "Illustration for Does one AI prompt really use a bottle of water?",
     "asset": "/brand/task-share/claims-1.jpg"
   },
+  "06a550f7-f4d0-4133-88f9-e26625258848": {
+    "alt": "Does X have a 1% bookmark rule? At 1,000 impressions, 9 bookmarks give 0.9% and 11 give 1.1%. These are examples. Ask AI to check whether X’s public code boosts reach above 1%.",
+    "sha256": "90ce013765532fa66bd7d2dface2fc9a717d570254993406aa471419628af29f"
+  },
   "070c2417-b8e7-43d4-bbe1-0a0c4e3b6919": {
     "alt": "A paper fractions workbook beside two disks cut into different portions.",
     "sourceSha256": "2810e42b80dff82aee369ee66453ad111f507cbfc4014001dc2fff8b6d16e044"
