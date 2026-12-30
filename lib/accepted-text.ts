@@ -59,6 +59,61 @@ export function acceptedTextBlocks(content:string):ResultBlock[]{
  return blocks;
 }
 export function safeResultLink(value:string){try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password?value:null}catch{return null}}
+
+// Point into the submission itself. Never calculate a value, summarize a
+// qualification or use the reviewer's words as the submitter's finding.
+export function findingLinks(blocks:ResultBlock[]){
+ const links:{index:number;label:string;id:string}[]=[];
+ const calculation=/^(?:calculations?|arithmetic)(?:$|:|\s+[—–-] )|^conversion: \d[^\n]*=|\d\s*[+×÷*/−^-]\s*[$£€(]?\d[\d.,/)]*\s*[=≈]\s*[$£€]?\d/im;
+ const limits=/^(?:limitations?|limits|caveats?|unknowns\s*\/\s*limits)(?:$|:|\s+[\/—–-] )|\b(?:cannot establish|do(?:es)? not establish|do(?:es)? not uniquely identify|impossible to determine|outside (?:its|the) boundary|not an all-stage or current-year measurement|unresolved booking questions|partial work: only references)\b/im;
+ for(const [label,pattern] of [['Calculation',calculation],['Limitations',limits]] as const){
+  const heading=blocks.findIndex(block=>block.kind==='heading'&&pattern.test(block.text));
+  const index=heading!==-1?heading:blocks.findIndex(block=>{
+   if(block.kind==='code')return false;
+   if(block.kind==='table')return block.rows.some(row=>row.some(cell=>pattern.test(cell)));
+   if(block.kind==='list')return block.items.some(item=>pattern.test(item));
+   return pattern.test(block.text);
+  });
+  if(index!==-1)links.push({index,label,id:'finding-'+(index+1)});
+ }
+ return links;
+}
+
+// Exact source URLs disambiguate opaque file names. These are navigation
+// labels for the attached references, not claims about their current contents.
+const crashData='https://gis.iowadot.gov/agshost/rest/services/Traffic_Safety/Crash_Data/FeatureServer/0';
+const crashCount=(filter:string)=>crashData+'/query?where='+filter+'%20AND%20CRASH_DATE%20%3E%3D%20DATE%20%272024-01-01%27%20AND%20CRASH_DATE%20%3C%20DATE%20%272025-01-01%27&returnCountOnly=true&f=pjson';
+const sourceNames=new Map([
+ [crashData,'Iowa crash data layer'],
+ [crashData+'?f=pjson','Crash data layer metadata (JSON)'],
+ [crashCount('CITY_NAME%3D%27CEDAR%20FALLS%27'),'Cedar Falls · 2024 count'],
+ [crashCount('COUNTY_NAME%3D%27BLACK%20HAWK%27'),'Black Hawk County · 2024 count'],
+ [crashCount('CITY_NAME%3D%27DES%20MOINES%27'),'Des Moines · 2024 count'],
+ ['https://www.ftc.gov/system/files/ftc_gov/pdf/2323024-Complaint-RM.pdf','Rocket Money complaint (PDF)'],
+ ['https://www.ftc.gov/news-events/news/press-releases/2026/12/ftc-states-take-action-against-rocket-money-over-deceptive-savings-claims-hard-cancel-subscriptions','FTC announcement on Rocket Money'],
+ ['https://science.nasa.gov/asset/webb/pillars-of-creation-nircam-compass-image/','Pillars of Creation · NIRCam compass image'],
+ ['https://science.nasa.gov/asset/webb/pillars-of-creation-miri-compass-image/','Pillars of Creation · MIRI compass image'],
+ ['https://jwst-docs.stsci.edu/jwst-near-infrared-camera/nircam-instrumentation/nircam-filters','NIRCam filters'],
+ ['https://jwst-docs.stsci.edu/jwst-mid-infrared-instrument/miri-instrumentation/miri-filters-and-dispersers','MIRI filters and dispersers'],
+ ['https://www.top500.org/lists/green500/2026/11/','Green500 rankings · November 2026'],
+ ['https://www.top500.org/system/180411/','KAIROS system record'],
+ ['https://www.top500.org/system/180311/','ROMEO-2025 system record'],
+ ['https://metr.org/blog/2026-11-20-q4-2026-capability-update/','METR capability update · Q4 2026'],
+ ['https://metr.org/assets/images/q4-2026-capability-update/cad6b5d98261f80c.json','Figure 10 · Combined TH1.1 and TH2 data (JSON)'],
+ ['https://metr.org/assets/images/q4-2026-capability-update/8835b7b420aed38c.json','Figure 11 · Separate task sets (JSON)'],
+ ['https://metr.org/time-horizons/#methodological-details','Time horizons · Methodological details']
+]);
+
+export function resultSource(value:string){
+ const href=safeResultLink(value);
+ if(!href)return null;
+ const url=new URL(href),host=url.host.replace(/^www\./,'');
+ // Never promote arbitrary query strings, fragments or encoded markup.
+ const leaf=url.pathname.split('/').filter(Boolean).at(-1)?.replace(/%20/g,' ');
+ const readable=leaf&&/^[a-z\d][a-z\d ._-]{1,71}$/i.test(leaf)&&!/^\d+$|^index(?:\.\w+)?$|^default\.\w+$/i.test(leaf);
+ const name=sourceNames.get(href)??(readable?leaf.replace(/[_-]+/g,' '):null);
+ return {href,host,name};
+}
 export function bareResultLink(token:string){
  let url=token,suffix='';
  while(url){

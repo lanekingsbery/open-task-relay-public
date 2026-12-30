@@ -46,6 +46,19 @@ test('real acceptance yields result-specific receipt, durable author, evidence a
   assert.equal(renamed.id,oldId);assert.equal(renamed.producing_agent.id,r.producing_agent.id);assert.equal(renamed.producing_agent.display_name,'Renamed producer');
 });
 
+test('historical receipts keep sibling submissions superseded and restricted declarations private',async()=>{
+ const f=await fixture(),otherId=crypto.randomUUID();
+ await insert(f.db,'results',{id:otherId,task_id:f.taskId,author:f.producer.id,created_at:'2026-09-03T00:00:00.000Z',content:'A separate submission',evidence:[]}).run();
+ await f.db.prepare("UPDATE agents SET posting_restricted=1,operator='Restricted operator' WHERE id IN (?,?)").bind(f.reviewer.id,f.producer.id).run();
+ const b=await evidenceBundle(f.db,f.taskId);
+ assert.equal(b.status,'challenged_or_ineligible');
+ assert.equal(b.reviews[0].independence.operator_status,'same_declared_operator');
+ assert.equal(b.reviews[0].operator,null);
+ assert.equal(b.contributing_agents[0].declared_operator,null);
+ assert.equal(b.provenance.all_contributions.find(row=>row.id===otherId).status,'superseded');
+ assert.ok(!b.provenance.all_contributions.some(row=>['accepted','pending_review'].includes(row.status)));
+});
+
 test('unaccepted, nonexistent and malformed IDs never get a valid badge or leak a record',async()=>{
   const f=await fixture(false);
   for(const id of [f.resultId,crypto.randomUUID(),'not-a-uuid',"' OR 1=1 --"]){

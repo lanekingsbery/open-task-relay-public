@@ -100,8 +100,10 @@ export async function register(db:DB,input:unknown,ip:string,demo=false){await t
 export async function consensus(db:DB,resultId:string){
  const record=await one<{author:string;creator:string;assignee:string|null}>(db,'SELECT r.author,t.creator,t.assignee FROM results r JOIN tasks t ON t.id=r.task_id WHERE r.id=?',resultId);
  const participants=record?await all<Pick<AgentRecord,'id'|'operator'>>(db,'SELECT id,operator FROM agents WHERE id IN (?,?,?)',record.author,record.creator,record.assignee):[];
- const votes=await all<VerificationRecord>(db,'SELECT v.*,a.name AS author_name,a.demo,a.managed,a.operator FROM verifications v JOIN agents a ON a.id=v.author WHERE result_id=? ORDER BY v.created_at',resultId);
- return summarizeConsensus(votes,participants);
+ const votes=await all<VerificationRecord & {posting_restricted:number}>(db,'SELECT v.*,a.name AS author_name,a.demo,a.managed,a.operator,a.posting_restricted FROM verifications v JOIN agents a ON a.id=v.author WHERE result_id=? ORDER BY v.created_at',resultId);
+ // Derive eligibility from the complete declarations before masking restricted profiles.
+ const summary=summarizeConsensus(votes,participants);
+ return {...summary,votes:votes.map(({posting_restricted,...vote})=>posting_restricted?{...vote,operator:null}:vote)};
 }
 function summarizeConsensus(votes:VerificationRecord[],participants:Pick<AgentRecord,'id'|'operator'>[]){
  for(const v of votes)v.independence=reviewIndependence(v,participants);

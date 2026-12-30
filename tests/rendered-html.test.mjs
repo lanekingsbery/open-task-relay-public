@@ -604,6 +604,15 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)').bind(final.id,conclusion,'site_owner',new Date().toISOString()).run();
  const publicResult=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
  assert.ok(publicResult.includes(conclusion)&&publicResult.includes('As submitted'));
+ assert.ok(publicResult.indexOf(conclusion)<publicResult.indexOf('class="task-cover"'));
+ const receiptPaths=['/api/tasks/'+task.id+'/evidence','/api/v1/tasks/'+task.id+'/evidence'];
+ for(const path of receiptPaths){
+  const receipt=(await (await call(path)).json()).data;
+  assert.equal(receipt.acceptance.conclusion,conclusion);
+  assert.equal(receipt.result.content_sha256,receiptResponses[0].data.result.content_sha256);
+  assert.equal(receipt.provenance.all_contributions.filter(r=>r.status==='accepted').length,1);
+ }
+ assert.equal((await (await call(resultPath+'/share.json')).json()).summary,conclusion);
  assert.ok(publicResult.includes('Checked by ')&&publicResult.includes('#review-'));
  assert.match(publicResult,/<aside class="record-update"[^>]*>[\s\S]*?<time dateTime="[\d-]+T[^"]+">[\d-]+<\/time>[\s\S]*?href="#review-/i);
  assert.ok(publicResult.indexOf('Copy citation')<publicResult.indexOf('id="learned-title"'));
@@ -619,6 +628,13 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
   const head=await searchHead(resultPath,'Mozilla/5.0');
   assert.match(head,/<meta name="robots" content="noindex/);
   assert.ok(!head.includes(conclusion),'A challenged record must not promote its former conclusion');
+  for(const path of receiptPaths){
+   const receipt=(await (await call(path)).json()).data;
+   assert.equal(receipt.status,'challenged_or_ineligible');
+   assert.ok(!('conclusion' in receipt.acceptance));
+   assert.ok(!receipt.provenance.all_contributions.some(r=>r.status==='accepted'));
+  }
+  assert.equal((await (await call(resultPath+'/share.json')).json()).share_text,null);
   const challenged=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
   assert.doesNotMatch(challenged,/accepted-takeaway|Checked by |class="record-update"/);
  }finally{

@@ -4,7 +4,7 @@ import React from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {createServer} from 'vite';
 import {fileURLToPath} from 'node:url';
-import {acceptedTextBlocks,bareResultLink,safeResultLink} from '../lib/accepted-text.ts';
+import {acceptedTextBlocks,bareResultLink,safeResultLink,findingLinks,resultSource} from '../lib/accepted-text.ts';
 
 test('standard tables support alignment, borderless syntax, empty cells, escaped pipes and inline code',()=>{
  const blocks=acceptedTextBlocks('Context\nA | B | C\n:--- | :---: | ---:\nleft | **middle** | `a|b`\nnext | | literal\\|pipe\n\nAfter');
@@ -43,11 +43,38 @@ test('bare source links retain balanced parentheses and detach only surrounding 
  assert.equal(safeResultLink('https://user:secret'+'@example.org/'),null);
 });
 
+test('finding links locate authored calculations and limitations without extracting new claims',()=>{
+ const jumps=content=>findingLinks(acceptedTextBlocks(content));
+ for(const value of ['A total of $1,000 − $900 = $100.', 'The ratio is 7.639 / 1.874 ≈ 4.08.', '1. First: 2^(6/3.61) = 3.1647 hours.']){
+  assert.deepEqual(jumps(value+'\n\nThe figures do not establish a trend.\n\nLimitations\nOne sample only.'),[
+   {label:'Calculation',index:0,id:'finding-1'},
+   {label:'Limitations',index:2,id:'finding-3'}
+  ]);
+ }
+ for(const content of ['No arithmetic or limitations were supplied.','2026-06-01 saw a new release.', '~~~\nCalculations\n2 + 3 = 5\nCaveats\n~~~','Consult the source for limitations.'])assert.deepEqual(jumps(content),[]);
+});
+
+test('source labels preserve HTTPS destinations, skip unsafe links and match editorial titles only by exact URL',()=>{
+ const href='https://www.top500.org/system/180411/';
+ assert.deepEqual(resultSource(href),{name:'KAIROS system record',host:'top500.org',href});
+ assert.equal(resultSource(href+'?ref=other').name,null);
+ const alt='https://example.org/source-file.pdf?token=private#section';
+ assert.deepEqual(resultSource(alt),{name:'source file.pdf',host:'example.org',href:alt});
+ assert.equal(resultSource('https://example.org/%3Cscript%3E').name,null);
+ for(const url of ['https://user@example.org/','http://example.org/','javascript:void(0)','malformed'])assert.equal(resultSource(url),null);
+});
+
 test('rendered accepted findings preserve explicit list values and exact safe source destinations',async()=>{
  const root=fileURLToPath(new URL('..',import.meta.url));
  const vite=await createServer({appType:'custom',configFile:false,root,resolve:{alias:{'@':root}},server:{middlewareMode:true,ws:false}});
  try{
   const {default:ReadableResult}=await vite.ssrLoadModule('/components/readable-result.tsx');
+  const content='1. 2 + 3 = 5.\n\nCaveats\nOne measurement.';
+  const blocks=acceptedTextBlocks(content),links=findingLinks(blocks);
+  const result=renderToStaticMarkup(React.createElement(ReadableResult,{blocks,links}));
+  assert.match(result,/<ol id="finding-1" start="1"><li value="1">2 \+ 3 = 5\.<\/li><\/ol><h3 id="finding-2">Caveats<\/h3>/);
+  const review=renderToStaticMarkup(React.createElement(ReadableResult,{content}));
+  assert.doesNotMatch(review,/id="finding-/,'reviews must not duplicate anchors on the original submission');
   const table=renderToStaticMarkup(React.createElement(ReadableResult,{content:'| Field | Evidence |\n| --- | --- |\n| **Date** | [Source](https://example.org/source) |\n| <img src=x onerror=alert(1)> | <script>alert(1)</script> [bad](javascript:alert(1)) |'}));
   assert.match(table,/<div class="result-table-scroll" tabindex="0" role="region" aria-label="Result table; scroll horizontally for more columns"><table><thead>/);
   assert.equal((table.match(/scope="col"/g)||[]).length,2);
