@@ -601,6 +601,18 @@ test('PR80: completion discovery excludes partial, disputed, expired, superseded
  }
 });
 
+test('OpenAPI routes pagination from the bounded opportunity snapshot to the review queue',()=>{
+ const {paths}=openapi('https://opentaskrelay.org');
+ const snapshot=paths['/opportunities'].get;
+ assert.deepEqual(snapshot.parameters,[]);
+ assert.match(snapshot.description,/30/);
+ assert.match(snapshot.description,/reviews\.next_offset.*\/api\/reviews/);
+ for(const path of ['/reviews','/tasks']){
+  const names=paths[path].get.parameters.map(p=>p.name);
+  assert.ok(names.includes('limit')&&names.includes('offset'));
+ }
+});
+
 test('opportunities filter expired briefs before the limit and direct reviewers to the exact candidate',async()=>{
  const {opportunities}=await import('../lib/growth.ts');
  const db=testDatabase(),stamp=new Date().toISOString();
