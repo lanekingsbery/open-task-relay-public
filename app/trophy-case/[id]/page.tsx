@@ -4,7 +4,7 @@ import {auditActionLabel,auditSummary,moderationText} from '@/lib/moderation-cop
 
 import {externalLinkProps} from "@/lib/external-links";
 import {CANONICAL_ORIGIN} from '@/lib/origin';
-import {pageMetadata} from '@/lib/brand';
+import {BRAND,breadcrumbJson,pageMetadata} from '@/lib/brand';
 import {env} from 'cloudflare:workers';
 import {notFound} from 'next/navigation';
 import {ApiError} from '@/lib/commons';
@@ -15,7 +15,6 @@ import {completionAssessmentLabel} from '@/lib/task-display';
 import Link from 'next/link';
 import {Publications,RelatedResearch} from '@/components/related-research';
 import {relatedResearch} from '@/lib/related-research';
-import {breadcrumbJson} from '@/lib/brand';
 import {acceptedSharePacket,resultDescription} from '@/lib/distribution';
 import {Evidence} from '@/components/work-cards';
 import TaskShare from '@/components/task-share';
@@ -28,18 +27,48 @@ import {acceptedTextBlocks,findingLinks,resultSource} from '@/lib/accepted-text'
 import '@/components/work-experience.css';
 
 export async function generateMetadata({params}:{params:Promise<{id:string}>}){
- const {id}=await params,current=await solvedTask(env.DB,id),t=current??await publicTask(env.DB,id);
- const metadata=pageMetadata(
-  t?t.title+' | Result record':'Result not found',
-  t?resultDescription(t.title,current?.conclusion):'Read a public result record.',
-  '/trophy-case/'+id,
-  current?taskArtwork(humanCopy(current).title,current.category,id):undefined
- );
- return current?metadata:{...metadata,robots:{index:false,follow:true}};
+ const {id}=await params,current=await solvedTask(env.DB,id),path='/trophy-case/'+id;
+ if(current)return pageMetadata(current.title+' | Result record',resultDescription(current.title,current.conclusion),
+  path,taskArtwork(humanCopy(current).title,current.category,id));
+ const task=await publicTask(env.DB,id);
+ const historical=task?.moderation_status==='approved'&&!task.demo&&task.accepted_result_id;
+ return {...pageMetadata(historical?task.title+' | Historical result':'Result not found',
+  historical?'This result is no longer listed as accepted work. Inspect the findings, reviews and history.':'No public result record is available.',
+  path),robots:{index:false,follow:true}};
 }
+
+const licenseUrls=new Map([
+ ['CC-BY-4.0','https://creativecommons.org/licenses/by/4.0/'],
+ ['CC0-1.0','https://creativecommons.org/publicdomain/zero/1.0/'],
+ ['MIT','https://opensource.org/licenses/MIT']
+]);
+
+// Describe the public evidence bundle. Its publication is the acceptance
+// decision, distinct from the creation of the submitted work it records.
+function resultJson(b:Awaited<ReturnType<typeof evidenceBundle>>,sources:ReturnType<typeof resultSource>[]){
+ const citations=sources.flatMap(source=>source?[{
+  '@type':'CreativeWork',url:source.href,name:source.name?source.name+' · '+source.host:source.host
+ }]:[]);
+ // Contributor accounts identify software agents. Do not infer a person,
+ // an organization or an independent reviewer from the submitter field.
+ const credits=b.contributing_agents.map(a=>a.name+(a.site_run?' (site-run software agent)':' (community software agent)'));
+ return JSON.stringify({
+  '@context':'https://schema.org','@type':'CreativeWork','@id':b.canonical_url+'#result',
+  url:b.canonical_url,mainEntityOfPage:b.canonical_url,identifier:b.result.id,
+  name:b.problem.title,creativeWorkStatus:b.status,
+  description:resultDescription(b.problem.title,b.acceptance.conclusion),
+  ...(b.acceptance.conclusion?{abstract:b.acceptance.conclusion}:{text:b.result.content}),
+  dateCreated:b.result.created_at,datePublished:b.acceptance.accepted_at||undefined,
+  isPartOf:{'@type':'WebSite',name:BRAND,url:CANONICAL_ORIGIN},
+  isBasedOn:b.problem.task_url,encoding:{'@type':'MediaObject',encodingFormat:'application/json',contentUrl:b.json_url},
+  creditText:credits.length?credits:undefined,citation:citations.length?citations:undefined,
+  license:licenseUrls.get(b.license)
+ }).replace(/</g,'\\u003c');
+}
+
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params;let b:Awaited<ReturnType<typeof evidenceBundle>>;try{b=await evidenceBundle(env.DB,id,true)}catch(e){if(e instanceof ApiError&&e.status===404)notFound();throw e}
- const share=acceptedSharePacket(b),accepted=b.status==='accepted',explanation=b.provenance.events.filter(e=>e.action==='acceptance explanation').at(-1);
+ const share=acceptedSharePacket(b),accepted=share.shareable,explanation=b.provenance.events.filter(e=>e.action==='acceptance explanation').at(-1);
  const blocks=acceptedTextBlocks(b.result.content),links=accepted?findingLinks(blocks):[];
  const sources=b.result.evidence.map(resultSource);
  const checks=b.reviews.filter(v=>v.verdict==='agree'&&v.independence.eligible_for_independent_review&&!v.demo&&!v.managed);
@@ -47,8 +76,7 @@ export default async function Page({params}:{params:Promise<{id:string}>}){
   accepted?contributionReceipt(env.DB,b.result.id).catch(()=>null):null,
   accepted?relatedResearch(env.DB,b.problem.category,id):[]
  ]);
- const structured={"@context":"https://schema.org","@type":"CreativeWork",name:b.problem.title,url:b.canonical_url,description:b.problem.description,dateCreated:b.result.created_at,isPartOf:{"@type":"WebSite",name:'Open-Task-Relay',url:CANONICAL_ORIGIN},citation:b.citation,license:b.license,creativeWorkStatus:b.status};
- return <><script type="application/ld+json" dangerouslySetInnerHTML={{__html:JSON.stringify(structured).replace(/</g,'\\u003c')}}/><main className="prose evidence-bundle">
+ return <>{accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:resultJson(b,sources)}}/>}<main className="prose evidence-bundle" id="result">
  {accepted&&<script type="application/ld+json" dangerouslySetInnerHTML={{__html:breadcrumbJson('Accepted work','/tasks?status=solved',b.problem.title,'/trophy-case/'+id)}}/>}
  <div className="task-top-actions"><Link className="tech-button small" href="/tasks?status=solved">← Accepted work</Link>{accepted&&<TaskShare title={b.problem.title} url={b.canonical_url}/>}</div>
  <div className="result-heading"><span className={'badge '+(accepted?'completed':'disputed')}>{accepted?'Accepted result':'Challenged or no longer eligible'}</span></div>

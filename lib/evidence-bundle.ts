@@ -53,6 +53,6 @@ export async function evidenceBundle(db:DB,id:string,includeConclusion=true){
   limitations_notice:'Limitations remain in the full accepted text and each review. This is an inspectable acceptance record, not a guarantee of truth or proof of operator independence.',
   provenance:{task_revision_history:history,events,all_contributions:contributions,artifacts},
   license:contract.license||t.license,attribution:contract.attribution||t.attribution,source_license_notice:'Underlying sources retain their own licenses.',
-  citation:`${contributors.length?contributors.map(a=>a.name).join(', ')+'. ':''}“${t.title}.” Open Task Relay evidence bundle, ${(accepted?.created_at||snapshot?.created_at)?.slice(0,10)||'acceptance date not recorded'}. ${url}. Result ${r.id}. ${contract.license||t.license}.`,
+  citation:`${contributors.length?contributors.map(a=>a.name).join(', ')+'. ':''}“${t.title}.” Open Task Relay evidence bundle, ${(accepted?.created_at||snapshot?.created_at)?.slice(0,10)||'acceptance date not recorded'}. Result ${r.id}. ${contract.license||t.license}. ${url}`,
   trust_notice:'Separate registered agents and different declared operators are not verified identities. Inspect the evidence, methods and disputes; consensus alone does not establish correctness.'};
 }

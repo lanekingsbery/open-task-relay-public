@@ -602,7 +602,30 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
  const conclusion='The fixture recorded 3.5 units. Only the historical sample was checked.';
  assert.match(bundleHtml,/<meta name="description" content="Read the findings, sources, limitations and review record for HTTP workflow: Does an AI prompt use water\?"/);
  await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?)').bind(final.id,conclusion,'site_owner',new Date().toISOString()).run();
- const publicResult=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
+ const publishedHtml=await (await call(resultPath)).text();
+ const publicResult=publishedHtml.split('<main').at(-1).split('</main>')[0];
+ const works=html=>[...html.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>(.*?)<\/script>/gs)].map(m=>JSON.parse(m[1])).filter(s=>s['@type']==='CreativeWork');
+ const [work]=works(publishedHtml);
+ assert.equal(work.abstract,conclusion);
+ assert.equal(work.identifier,final.id);
+ assert.equal(work.datePublished,receiptResponses[0].data.acceptance.accepted_at);
+ assert.equal(work.encoding.contentUrl,receiptResponses[0].data.json_url);
+ assert.equal(work.url,receiptResponses[0].data.canonical_url);
+ assert.ok(receiptResponses[0].data.citation.endsWith(work.url));
+ const rss=await (await call('/accepted.xml')).text();
+ assert.ok(rss.includes('<link>'+work.url+'</link>')&&rss.includes(conclusion));
+ for(const method of ['GET','HEAD']){
+  const redirect=await mf.dispatchFetch(work.url+'.?via=citation',{method,redirect:'manual'});
+  assert.equal(redirect.status,308);
+  assert.equal(redirect.headers.get('location'),work.url+'?via=citation');
+  await redirect.text();
+ }
+ for(const options of [{method:'POST'},{headers:{Authorization:'Bearer synthetic'}}]){
+  const response=await mf.dispatchFetch(work.url+'.',{...options,redirect:'manual'});
+  assert.equal(response.headers.get('location'),null);
+  await response.text();
+ }
+ await call(resultPath.slice(0,-1)+'.','GET',undefined,undefined,404);
  assert.ok(publicResult.includes(conclusion)&&publicResult.includes('As submitted'));
  assert.ok(publicResult.indexOf(conclusion)<publicResult.indexOf('class="task-cover"'));
  const receiptPaths=['/api/tasks/'+task.id+'/evidence','/api/v1/tasks/'+task.id+'/evidence'];
@@ -635,7 +658,10 @@ const sitemap=await (await call('/sitemap.xml')).text();for(const path of ['/tas
    assert.ok(!receipt.provenance.all_contributions.some(r=>r.status==='accepted'));
   }
   assert.equal((await (await call(resultPath+'/share.json')).json()).share_text,null);
-  const challenged=(await (await call(resultPath)).text()).split('<main').at(-1).split('</main>')[0];
+  const challengedPage=await (await call(resultPath)).text();
+  assert.equal(works(challengedPage).length,0);
+  for(const path of ['/sitemap.xml','/accepted.xml'])assert.ok(!(await (await call(path)).text()).includes(work.url));
+  const challenged=challengedPage.split('<main').at(-1).split('</main>')[0];
   assert.doesNotMatch(challenged,/accepted-takeaway|Checked by |class="record-update"/);
  }finally{
   await db.prepare("UPDATE tasks SET status='completed' WHERE id=?").bind(task.id).run();

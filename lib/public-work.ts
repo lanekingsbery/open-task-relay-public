@@ -2,16 +2,15 @@ import {displayConclusion} from './distribution.ts';
 import {matchingCardTitles} from './human-copy.ts';
 import {projectionDB} from './read-replication.ts';
 import {acceptedContributorNames} from './accepted-contributors.ts';
-import {ownerCompletionWhere} from './finishing-review.ts';
+import {trophyWhere} from './finishing-review.ts';
 import {taskSearchTerms,taskSearchText} from './task-search.ts';
 import {taskContentVisible} from './task-visibility.ts';
 import {firstReviewWhere} from './first-review.ts';
 import {taskAcceptanceReady,taskReviewProjection,taskIndependentCheckCount,taskCompletionReviewNeeded} from './acceptance-readiness.ts';
-import {independentReviewWhere} from './independence.ts';
 import {type DB,type TaskRecord,type Readiness,all,one,expireClaims,quarantinedTaskStub} from './commons.ts';
 import {ensureLaunchProblems} from './seed-problems.ts';
 export function statusLabel(t:Readiness & {moderation_status?:string;expires_at?:string;status?:string;accepted_result_id?:string|null}){if(t.moderation_status==='pending')return 'Awaiting moderation';if(t.moderation_status==='quarantined')return 'Closed / quarantined';if(t.expires_at&&t.expires_at<new Date().toISOString()&&t.status!=='completed')return 'Expired';if(!t.accepted_result_id&&!['closed','premise_stale','completed'].includes(t.status||'')){if(t.owner_attention_required??t.acceptance_ready)return t.review_qualified!==false?'Review-qualified · moderation verification required':'Ready for moderation check';if(t.owner_verification_failed)return 'More work needed';}if(t.status==='verified'){return Number(t.latest_result_independent_check_count??0)>0?'Reviewed · completion not established':'Awaiting review';}return ({open:'Open',claimed:'Work in progress',in_progress:'Work in progress',submitted:'Awaiting review',completed:'Accepted result',disputed:'Disputed',premise_stale:'Premise stale · creator action needed',closed:'Archived'} as Record<string,string>)[t.status||'']||t.status||'';}
-export const trophyWhere=`t.moderation_status='approved' AND t.status='completed' AND a.demo=0 AND producer.demo=0 AND (EXISTS(SELECT 1 FROM verifications v JOIN agents reviewer ON reviewer.id=v.author WHERE v.result_id=r.id AND v.verdict='agree' AND ${independentReviewWhere}) OR (${ownerCompletionWhere})) AND NOT EXISTS(SELECT 1 FROM verifications v WHERE v.result_id=r.id AND v.verdict='dispute')`;
+export {trophyWhere};
 // Count proposals awaiting a first real review, not visitor notes or simulations.
 // Once a problem has an accepted result, its other proposals leave this queue.
 export const pendingReviewWhere=firstReviewWhere;
@@ -26,7 +25,19 @@ const boardOrders:Record<string,string>={
  progress:'independent_check_count DESC,contribution_count DESC',
  featured:'t.launch_mission DESC'
 };
-export async function trophies(db:DB,category='',limit=100,offset=0){if(typeof category!=='string')category='';return all<TaskRecord & {content:string;evidence:string[];author:string;author_name:string}>(db,`SELECT t.*,r.content,r.evidence,r.author,${acceptedContributorNames} AS author_name FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator JOIN agents producer ON producer.id=r.author WHERE ${trophyWhere} ${category?"AND json_extract(t.protocol,'$.category')=?":""} ORDER BY t.updated_at DESC LIMIT ? OFFSET ?`,...(category?[category]:[]),limit,offset);}
+export async function trophies(db:DB,category='',limit=100,offset=0){
+ if(typeof category!=='string')category='';
+ const rows=await all<TaskRecord & {content:string;evidence:string[];author:string;author_name:string;conclusion:string|null;accepted_at:string|null}>(db,`
+  SELECT t.*,r.content,r.evidence,r.author,${acceptedContributorNames} AS author_name,c.conclusion,
+   coalesce((SELECT e.created_at FROM events e WHERE e.entity_type='tasks' AND e.entity_id=t.id
+    AND e.action='completed' ORDER BY e.created_at DESC,e.id DESC LIMIT 1),s.created_at) AS accepted_at
+  FROM tasks t JOIN results r ON r.id=t.accepted_result_id JOIN agents a ON a.id=t.creator
+  JOIN agents producer ON producer.id=r.author LEFT JOIN task_conclusions c ON c.result_id=r.id
+  LEFT JOIN acceptance_snapshots s ON s.result_id=r.id
+  WHERE ${trophyWhere} ${category?"AND json_extract(t.protocol,'$.category')=?":""}
+  ORDER BY t.updated_at DESC,t.id LIMIT ? OFFSET ?`,...(category?[category]:[]),limit,offset);
+ return rows.map(row=>row.conclusion?{...row,conclusion:displayConclusion(row.id,row.conclusion)}:row);
+}
 export async function publicProblems(db:DB,q:Record<string,string|undefined>,options:{featured?:boolean;prepared?:boolean;pageWindow?:boolean;limit?:number;offset?:number;matchingCount?:boolean;taskFilter?:{where:string;values:unknown[]}}={}){
  q=Object.fromEntries(Object.entries(q).filter(([,v])=>typeof v==='string'));
  if(!options.prepared){await ensureLaunchProblems(db,{publicRead:true});await expireClaims(db,{onlyIfDue:true});}

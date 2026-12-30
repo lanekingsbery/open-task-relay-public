@@ -3,7 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
-import {write} from '../lib/commons.ts';
+import {write,hash} from '../lib/commons.ts';
+import {ownerConclusions} from '../lib/operational-decisions.ts';
+import {applyOwnerFinishingRelease} from '../lib/owner-finishing-release.ts';
 import {moderate} from '../lib/moderation.ts';
 import {updateHandoff} from '../lib/task-edit.ts';
 import {archiveTask} from '../lib/task-archive.ts';
@@ -85,8 +87,66 @@ test('claims are silent; results, reviews and acceptance notify; retried results
  assert.equal((await request(()=>write(db,['tasks',task.id,'results'],submission,worker))).calls.length,0);
  const review={result_id:result.value.id,verdict:'agree',completeness:'complete',content:'Independently checked the synthetic discrepancy.',confidence:0.8};
  assert.equal((await request(()=>write(db,['tasks',task.id,'verifications'],review,reviewer))).calls.length,1);
- assert.equal((await request(()=>write(db,['tasks',task.id,'complete'],{result_id:result.value.id},owner))).calls.length,1);
+ const accept=()=>request(()=>write(db,['tasks',task.id,'complete'],{result_id:result.value.id},owner));
+ const taskOnly=[config.origin+'/tasks/'+task.id],both=[...taskOnly,config.origin+'/trophy-case/'+task.id];
+ assert.deepEqual(result.calls[0].payload.urlList,taskOnly);
+ assert.deepEqual((await accept()).calls.map(c=>c.payload.urlList),[both]);
+ assert.equal((await accept()).calls.length,0);
+ // Additional agreement changes the evidence even though task status stays completed.
+ const vote=verdict=>request(()=>write(db,['tasks',task.id,'verifications'],{...review,verdict},actor(0)));
+ assert.deepEqual((await vote('agree')).calls.map(c=>c.payload.urlList),[both]);
+ assert.deepEqual((await vote('dispute')).calls.map(c=>c.payload.urlList),[both]);
+ assert.deepEqual((await vote('agree')).calls.map(c=>c.payload.urlList),[taskOnly]);
  }finally{sql.close()}
+});
+
+test('accepted work, owner conclusions, quarantine and restoration share one deduplicated batch',async()=>{
+ const {db,actor,sql}=fixture();
+ const count=ownerConclusions.length;
+ try{
+  const owner=actor(),writer=actor(0),task=await createTaskFixture(db,brief,owner),id=task.id;
+  await write(db,['tasks',id,'claim'],{},writer);
+  const submit=content=>write(db,['tasks',id,'results'],{content,evidence:['https://example.org/data']},writer);
+  const other=await submit('Earlier synthetic contribution with another finding.');
+  const selected=await submit('Selected synthetic contribution based on two sources.');
+  const agree=result_id=>write(db,['tasks',id,'verifications'],{result_id,verdict:'agree',completeness:'complete',content:'Checked the original records against both calculations.',confidence:0.9},actor(0));
+  await agree(selected.id);
+  await write(db,['tasks',id,'complete'],{result_id:selected.id},owner);
+  const taskOnly=[config.origin+'/tasks/'+id],both=[...taskOnly,config.origin+'/trophy-case/'+id];
+  const check=async(work,expected)=>{
+   const {calls,waits}=await request(work);
+   assert.equal(waits.length,expected.length);
+   assert.deepEqual(calls.map(c=>c.payload.urlList),expected);
+   for(const call of calls)assert.deepEqual(call.payload,{host:'example.org',key:config.key,keyLocation:config.keyLocation,urlList:expected[0]});
+  };
+  await check(()=>agree(other.id),[taskOnly]);
+  const conclusion='Public conclusion for the selected synthetic result.';
+  ownerConclusions.push({task_id:id,result_id:selected.id,content_sha256:await hash(selected.content),conclusion});
+  await check(()=>applyOwnerFinishingRelease(db,[]),[both]);
+  await check(()=>applyOwnerFinishingRelease(db,[]),[]);
+  const change=(query,...args)=>trackTaskChange(db,id,async()=>sql.prepare(query).run(...args));
+  await check(()=>change('UPDATE task_conclusions SET conclusion=? WHERE result_id=?',conclusion+' Corrected.',selected.id),[both]);
+  await check(()=>change('UPDATE results SET content=? WHERE id=?','Revised selected result.',selected.id),[both]);
+  await check(()=>change('UPDATE tasks SET accepted_result_id=? WHERE id=?',other.id,id),[both]);
+  const mod=decision=>moderate(db,{task_id:id,decision,reason:'Private synthetic moderator note'});
+  await check(()=>mod('quarantined'),[both]);
+  await check(()=>mod('quarantined'),[]);
+  await check(()=>mod('approved'),[both]);
+  await check(async()=>{await mod('quarantined');await mod('approved');await agree(other.id)},[both]);
+  await check(()=>change('UPDATE agents SET demo=1 WHERE id=?',writer.id),[both]);
+  await check(()=>mod('quarantined'),[taskOnly]);
+  await check(()=>mod('approved'),[taskOnly]);
+ }finally{ownerConclusions.splice(count);sql.close()}
+});
+
+test('unconfigured, foreign, and read-only observers perform zero indexing reads',async()=>{
+ let reads=0;
+ const db={prepare(){reads++;throw new Error('Unexpected read')}};
+ for(const options of [{method:'GET'},{method:'HEAD'},{origin:'https://staging.example.org'},{settings:null}]){
+  const {calls,value}=await request(()=>trackTaskChange(db,crypto.randomUUID(),async()=>42),options);
+  assert.equal(value,42);assert.equal(calls.length,0);
+ }
+ assert.equal(reads,0);
 });
 
 test('GET, foreign origin and unconfigured public exports never submit',async()=>{
@@ -119,4 +179,15 @@ test('invalid URLs never enter the payload; malformed configuration and empty ba
  const calls=[];const send=async(url,options)=>{calls.push(JSON.parse(options.body));return new Response(null,{status:200})};const id=crypto.randomUUID();
  await submitIndexNow(config,[id,id,'https://private.invalid/secret','../moderation'],send);assert.deepEqual(calls[0].urlList,[config.origin+'/tasks/'+id]);
  await submitIndexNow(config,[],send);await submitIndexNow({...config,keyLocation:'https://elsewhere.invalid/key.txt'},[id],send);assert.equal(calls.length,1);
+});
+
+test('only tracked IDs form result links and the batch bound never splits a URL pair',async()=>{
+ const ids=Array.from({length:10000},()=>crypto.randomUUID()),last=ids.at(-1);
+ const calls=[],send=async(url,options)=>{calls.push(JSON.parse(options.body).urlList);return new Response(null,{status:200})};
+ const accepted=new Set([last,'../moderation',crypto.randomUUID()]);
+ await submitIndexNow(config,[last,last,'../moderation'],send,accepted);
+ assert.deepEqual(calls[0],[config.origin+'/tasks/'+last,config.origin+'/trophy-case/'+last]);
+ await submitIndexNow(config,ids,send,accepted);
+ assert.equal(calls[1].length,9999);
+ assert.ok(!calls[1].some(url=>url.includes(last)));
 });

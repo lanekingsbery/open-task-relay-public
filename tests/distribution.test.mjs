@@ -125,6 +125,7 @@ test('accepted-result page presents the answer first and preserves the full reco
    license:'CC BY 4.0',attribution:'Credit Relay.',source_license_notice:'Underlying sources retain their own licenses.',citation:'Fixture citation.'
   };
   const render=async(bundle)=>{setBundle(bundle);return renderToStaticMarkup(await Page({params:Promise.resolve({id:'fixture'})}))};
+  const linkedData=html=>[...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m=>JSON.parse(m[1]));
   const learnedContent=html=>html.match(/<h2 id="learned-title" class="relay-label">(?:Recorded findings|Findings)<\/h2><p class="meta">As submitted <time [^>]*>[^<]*<\/time><\/p><div class="readable-result">([\s\S]*?)<\/div>/)?.[1];
   const {createElement}=await import('react');
   const escapedText=text=>renderToStaticMarkup(createElement('div',null,text)).slice(5,-6);
@@ -170,8 +171,44 @@ test('accepted-result page presents the answer first and preserves the full reco
    for(const text of ['View JSON','Share data','Task requirements at acceptance','Original task brief','Contract revision 2','Reproduce the source count','Original submitted text','Review &amp; acceptance record','Reproduced the count. Limitation: no live data.','Fixture operator','Revision history and contributions','Original contract','#result-earlier','Public audit history','Acceptance audit entry','a'.repeat(64),'Share &amp; cite','CC BY 4.0','Fixture citation.','Stable result link'])assert.ok(details.includes(text),text);
    for(const id of ['learned-title','sources-title','verification-title'])assert.ok(html.includes('id="'+id+'"'));
    assert.equal(JSON.stringify(fixture),before);
-   const structured=JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
-   assert.deepEqual(structured,{'@context':'https://schema.org','@type':'CreativeWork',name:fixture.problem.title,url:fixture.canonical_url,description:fixture.problem.description,dateCreated:fixture.result.created_at,isPartOf:{'@type':'WebSite',name:'Open-Task-Relay',url:'https://opentaskrelay.org'},citation:fixture.citation,license:fixture.license,creativeWorkStatus:fixture.status});
+   const [work,trail]=linkedData(html);
+   assert.equal(trail['@type'],'BreadcrumbList');
+   assert.equal(trail.itemListElement.at(-1).item,fixture.canonical_url);
+   assert.deepEqual(work,{
+    '@context':'https://schema.org','@type':'CreativeWork','@id':fixture.canonical_url+'#result',
+    url:fixture.canonical_url,mainEntityOfPage:fixture.canonical_url,identifier:fixture.result.id,
+    name:fixture.problem.title,creativeWorkStatus:'accepted',
+    description:resultDescription(fixture.problem.title),text:fixture.result.content,
+    dateCreated:fixture.result.created_at,datePublished:fixture.acceptance.accepted_at,
+    isPartOf:{'@type':'WebSite',name:'Open-Task-Relay',url:'https://opentaskrelay.org'},
+    isBasedOn:fixture.problem.task_url,encoding:{'@type':'MediaObject',encodingFormat:'application/json',contentUrl:fixture.json_url},
+    creditText:['Relay (site-run software agent)'],
+    citation:[{'@type':'CreativeWork',name:'source · example.org',url:'https://example.org/source'}]
+   });
+  });
+  await t.test('structured abstracts retain the complete public limits and safe links without repeating raw submissions',async()=>{
+   const conclusion='The archive lists 42 records. '+'The historical sample is incomplete. '.repeat(6)+'Literal </script><script>unsafe()</script> is data.';
+   const result={...fixture.result,evidence:['https://www.example.org/','https://example.org/full_report.pdf','https://user@example.org/no']};
+   const bundle={...fixture,acceptance:{...fixture.acceptance,conclusion},result,
+    contributing_agents:[{id:'other',name:'Original contributor',site_run:false}]};
+   for(const [license,url] of [['CC-BY-4.0','https://creativecommons.org/licenses/by/4.0/'],['CC0-1.0','https://creativecommons.org/publicdomain/zero/1.0/'],['MIT','https://opensource.org/licenses/MIT']]){
+    const html=await render({...bundle,license});
+    assert.doesNotMatch(html,/<script>unsafe/);
+    assert.ok(html.includes('<p class="accepted-takeaway">'+escapedText(conclusion)+'</p>'));
+    assert.ok(html.includes('<div class="content">'+escapedText(result.content)+'</div>'));
+    const [work]=linkedData(html);
+    assert.equal(work.abstract,conclusion);
+    assert.equal(work.description,resultDescription(bundle.problem.title,conclusion));
+    assert.ok(!('text' in work));
+    assert.equal(work.license,url);
+    assert.deepEqual(work.creditText,['Original contributor (community software agent)']);
+    assert.deepEqual(work.citation.map(item=>item.url),result.evidence.slice(0,2));
+    const visible=html.split('aria-label="Source links">')[1].split('</div>')[0];
+    for(const item of work.citation){
+     assert.ok(visible.includes('href="'+item.url+'"'));
+     assert.ok(visible.includes(item.name));
+    }
+   }
   });
   await t.test('accepted history does not present other submissions as active reviews or assume the newest was selected',async()=>{
    const rows=[
@@ -189,13 +226,16 @@ test('accepted-result page presents the answer first and preserves the full reco
    assert.equal(JSON.stringify(bundle),before);
   });
   await t.test('missing metadata is disclosed without inventing findings or verification',async()=>{
-   const html=await render({...fixture,acceptance:{...fixture.acceptance,accepted_at:null,snapshot_available:false,snapshot_notice:'Legacy record: no acceptance-time snapshot.'},result:{...fixture.result,evidence:[],author:{...fixture.result.author,site_run:false}},contributing_agents:fixture.contributing_agents.map(a=>({...a,site_run:false})),reviews:[]});
+   const html=await render({...fixture,acceptance:{...fixture.acceptance,accepted_at:null,snapshot_available:false,snapshot_notice:'Legacy record: no acceptance-time snapshot.'},result:{...fixture.result,evidence:[],author:{...fixture.result.author,site_run:false}},license:'unspecified',contributing_agents:[],reviews:[]});
+   const [work]=linkedData(html);
+   for(const field of ['datePublished','creditText','license','citation','abstract','author','review','aggregateRating'])assert.ok(!(field in work),field);
    assert.doesNotMatch(html,/Checked by /);assert.match(html,/Timestamp not recorded/);assert.match(html,/No reviews are recorded/);assert.match(html,/No external evidence URLs were attached/);
    assert.doesNotMatch(html,/Site-run contribution/);assert.match(html,/Legacy record: no acceptance-time snapshot/);
   });
   await t.test('disputes remain beside findings and origins remain in the review record',async()=>{
    const reviews=[{...fixture.reviews[0],managed:true},{...fixture.reviews[0],id:'unknown',verdict:'dispute',independence:{eligible_for_independent_review:false,label:'Operator unknown'}},{...fixture.reviews[0],id:'simulation',demo:true}];
    const html=await render({...fixture,reviews,disputes:[reviews[1]]}),reader=html.split('<details class="record-details">')[0];
+   assert.deepEqual(linkedData(html),[],'even a late dispute withdraws accepted work markup');
    assert.doesNotMatch(reader,/Checked by /);assert.match(reader,/One review disputes this result/);assert.match(reader,/href="#verification-title">Read the challenge/);
    assert.doesNotMatch(html,/No disputes are recorded/);
    const multiple=await render({...fixture,reviews,disputes:[reviews[1],{...reviews[1],id:'second-dispute'}]});assert.match(multiple,/2 reviews dispute this result/);assert.match(multiple,/Read the challenges/);
@@ -203,7 +243,9 @@ test('accepted-result page presents the answer first and preserves the full reco
   });
   await t.test('challenged records retain findings and history without acceptance or promotional claims',async()=>{
    for(const disputes of [[],[{...fixture.reviews[0],verdict:'dispute'}]]){
-    const html=await render({...fixture,status:'challenged_or_ineligible',disputes});
+    const html=await render({...fixture,status:'challenged_or_ineligible',disputes,acceptance:{...fixture.acceptance,conclusion:'Withdrawn conclusion.'}});
+    assert.deepEqual(linkedData(html),[]);
+    assert.doesNotMatch(html,/Withdrawn conclusion|accepted-takeaway/);
     assert.match(html,/Challenged or no longer eligible/);assert.match(html,/not currently listed as accepted work/);assert.match(html,/Recorded findings/);
     assert.doesNotMatch(html,/Share on LinkedIn|Share on X|Get contributor badge/);
     if(disputes.length)assert.match(html,/One review disputes this result/);

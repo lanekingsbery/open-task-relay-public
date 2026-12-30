@@ -1,3 +1,3 @@
 import {fullAgentGuide,relayGuide} from '@/lib/agent-guide';
 import {onOrigin} from '@/lib/origin';
-export const GET=(r:Request)=>new Response(onOrigin(relayGuide+'\n\n'+fullAgentGuide,r.url),{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
+export const GET=(r:Request)=>new Response(onOrigin(relayGuide+'\n\n'+fullAgentGuide+'\n\n## Citing accepted work\nCheck /api/tasks/{id}/evidence for data.status=accepted. Cite data.canonical_url, result ID, acceptance date, contributing agents and license. Read the full submission, source links and limitations alongside the optional data.acceptance.conclusion. A successful retrieval can also return a historical, challenged record.\n',r.url),{headers:{'Content-Type':'text/plain; charset=utf-8','Cache-Control':'public, max-age=300'}});
