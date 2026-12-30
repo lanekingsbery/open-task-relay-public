@@ -482,6 +482,39 @@ test('an earlier complete fragment cannot qualify a newer unfinished candidate o
  assert.deepEqual((await reviewQueue(f.db,100,0,t.id)).items.map(r=>r.result_id),[newer.id]);
 });
 
+test('a late review of an older candidate cannot label an unchecked latest candidate as reviewed',async()=>{
+ const f=fixture(),creator=await register(f,'Latest owner'),worker=await register(f,'Latest producer'),reviewer=await register(f,'Latest reviewer');
+ await f.db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(creator.agent.id).run();
+ const t=await task(f,creator);await f.call('tasks/'+t.id+'/claim',{},worker.token);
+ const old=(await f.call('tasks/'+t.id+'/results',{content:'Earlier checked candidate.'},worker.token)).data;
+ const newer=(await f.call('tasks/'+t.id+'/results',{content:'Newer replacement still needs a check.'},worker.token)).data;
+ await f.call('tasks/'+t.id+'/verifications',vote(old.id),reviewer.token);
+ const detail=(await f.call('tasks/'+t.id)).data;
+ assert.equal(detail.owner_attention_required,false);
+ assert.equal(detail.status,'verified','historical task state remains unchanged');
+ assert.equal(detail.independent_check_count,1,'historical review remains counted');
+ assert.equal(detail.latest_result_independent_check_count,0,'new candidate has no eligible check');
+ assert.equal(detail.status_label,'Awaiting review');
+ assert.equal(detail.results.find(r=>r.id===old.id).consensus.votes.length,1);
+ assert.equal((await f.call('results/'+old.id)).data.review_qualified,false);
+ assert.deepEqual((await moderationQueue(f.db)).reviewable,[]);
+ assert.deepEqual((await reviewQueue(f.db,100,0,t.id)).items.map(r=>r.result_id),[newer.id]);
+ for(const query of ['', '?sort=progress', '?sort=newest', '?view=summary']){
+  const row=(await f.call('tasks'+query)).data.items.find(x=>x.id===t.id);
+  assert.equal(row.status_label,'Awaiting review',query);
+ }
+ for(const row of [(await f.call('search?q=Bounded')).data.tasks.find(x=>x.id===t.id),(await f.call('agents/'+creator.agent.id)).data.tasks.find(x=>x.id===t.id)]){
+  assert.equal(row.status_label,'Awaiting review');
+  assert.equal(row.independent_check_count,1);
+ }
+ await f.call('tasks/'+t.id+'/verifications',{...vote(newer.id),completeness:'partial'},reviewer.token);
+ const checked=(await f.call('tasks/'+t.id)).data;
+ assert.equal(checked.independent_check_count,2);
+ assert.equal(checked.latest_result_independent_check_count,1);
+ assert.equal(checked.status_label,'Reviewed · completion not established');
+ assert.equal(checked.acceptance_ready,false);
+});
+
 test('owner decisions reject cross-task, stale contract and concurrent acceptance/failure races',async()=>{
  for(const race of ['failure','acceptance','revision']){
   const {f,creator,t,r,failure}=await ownerHoldFixture();const input=await failure();

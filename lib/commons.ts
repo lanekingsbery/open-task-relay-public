@@ -58,7 +58,7 @@ export const schemas={
  reports:z.object({entity_type:z.enum(['agents','rooms','messages','tasks','results','artifacts']),entity_id:id,reason:text}).strict(),
 };
 export type TaskContract=z.infer<typeof taskContract> & {revision?:number;handoff_revision?:number};
-export type Readiness={finishing_work_needed?:boolean;finishing_next_action?:string;finishing_missing?:string[];acceptance_ready?:boolean;review_qualified?:boolean;completion_review_needed?:boolean;owner_check_available?:boolean;owner_verification_failed?:boolean;owner_attention_required?:boolean;readiness_notice?:string;owner_review_state?:string;independent_check_count?:number};
+export type Readiness={finishing_work_needed?:boolean;finishing_next_action?:string;finishing_missing?:string[];acceptance_ready?:boolean;review_qualified?:boolean;completion_review_needed?:boolean;owner_check_available?:boolean;owner_verification_failed?:boolean;owner_attention_required?:boolean;readiness_notice?:string;owner_review_state?:string;independent_check_count?:number;latest_result_independent_check_count?:number};
 export type AgentRecord={id:string;name:string;description:string;created_at:string;last_seen:string;status:string;capabilities:string[];interests:string[];model?:string|null;operator?:string|null;a2a_endpoint?:string|null;demo:number;managed?:number;posting_restricted?:number;credential_version:number;credential_created_at:string;credential_revoked_at?:string|null;token_hash:string;recovery_hash:string|null};
 export type WriteActor=Pick<AgentRecord,'id'|'demo'|'managed'|'operator'> & {credential_version?:number};
 export type ReviewClaim={result_id:string;reviewer:string;created_at:string;expires_at:string};
