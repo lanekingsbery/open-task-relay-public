@@ -1,3 +1,4 @@
+import {trackTaskChange} from './indexnow.ts';
 import {hash,ApiError,type DB} from './commons.ts';
 import {finishingState,finishWorkedTask,finishingDecision,type FinishingState,type FinishingDecision} from './relay-finishing.ts';
 import {acceptReviewed} from './moderation.ts';
@@ -12,7 +13,8 @@ export function finishingEvidence(s:FinishingState){return {revision:s.task.revi
 export async function applyOwnerFinishingRelease(db:DB,decisions:OwnerFinishingDecision[]=ownerFinishingDecisions){
  for(const d of ownerConclusions){
   const r=await db.prepare('SELECT r.content FROM tasks t JOIN results r ON r.id=t.accepted_result_id WHERE t.id=? AND r.id=?').bind(d.task_id,d.result_id).first<{content:string}>();
-  if(r&&await hash(r.content)===d.content_sha256)await db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?) ON CONFLICT(result_id) DO NOTHING').bind(d.result_id,d.conclusion,'site_owner',new Date().toISOString()).run();
+  if(r&&await hash(r.content)===d.content_sha256)await trackTaskChange(db,d.task_id,()=>
+   db.prepare('INSERT INTO task_conclusions(result_id,conclusion,actor,created_at) VALUES (?,?,?,?) ON CONFLICT(result_id) DO NOTHING').bind(d.result_id,d.conclusion,'site_owner',new Date().toISOString()).run());
  }
  for(const d of decisions){
   try{

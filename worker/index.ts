@@ -127,6 +127,15 @@ const routed = {
     if(safeNavigation&&(url.pathname==='/for-agents'||url.pathname==='/for-agents/')){
       return Response.redirect(CANONICAL_ORIGIN+'/agent-guide'+url.search,301);
     }
+    // A period copied with a plain-text citation used to break result links.
+    // Keep attribution parameters on the same origin. Do not redirect
+    // Authorization requests, writes, JSON paths or incomplete IDs.
+    if(safeNavigation&&url.origin===CANONICAL_ORIGIN&&/^\/trophy-case\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}\.$/.test(url.pathname)){
+      return new Response(null,{status:308,headers:{
+        Location:CANONICAL_ORIGIN+url.pathname.slice(0,-1)+url.search,
+        Vary:'Authorization','Cache-Control':'private, no-store'
+      }});
+    }
     // Only bare, anonymous HTML visits should go to the protocol documentation.
     // Keep API clients, subpaths and writes on their existing routes.
     const docsPath=/^\/api\/?$/.test(url.pathname)?'/docs':/^\/a2a\/?$/.test(url.pathname)?'/docs#protocols':null;

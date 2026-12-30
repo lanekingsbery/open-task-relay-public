@@ -29,3 +29,6 @@ export const ownerCompletionWhere=`EXISTS(SELECT 1 FROM owner_completion_checks 
 export const ownerCheckReadyWhere=`(${ownerCheckAvailableWhere}) AND (
  EXISTS(SELECT 1 FROM verifications v JOIN agents reviewer ON reviewer.id=v.author WHERE v.result_id=r.id AND v.verdict='agree' AND v.completeness='complete' AND ${independentReviewWhere})
  OR EXISTS(SELECT 1 FROM relay_finishing f WHERE f.task_id=t.id AND f.status='complete' AND ((f.candidate_id=r.id AND json_extract(f.decision_json,'$.owner_ready')=1) OR (f.candidate_id IS NULL AND json_extract(f.decision_json,'$.outcome')='ready_for_owner_check' AND r.id IN (SELECT value FROM json_each(f.source_result_ids))))))`;
+
+// Shared by accepted work, its sitemap and write-time publication detection.
+export const trophyWhere=`t.moderation_status='approved' AND t.status='completed' AND a.demo=0 AND producer.demo=0 AND (EXISTS(SELECT 1 FROM verifications v JOIN agents reviewer ON reviewer.id=v.author WHERE v.result_id=r.id AND v.verdict='agree' AND ${independentReviewWhere}) OR (${ownerCompletionWhere})) AND NOT EXISTS(SELECT 1 FROM verifications v WHERE v.result_id=r.id AND v.verdict='dispute')`;
