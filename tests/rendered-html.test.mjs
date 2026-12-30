@@ -45,7 +45,13 @@ test('research collections publish three eligible findings per topic and withdra
   assert.equal(response.status,status,path);
   return response.text();
  };
- const visible=html=>html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'');
+ // The streamed board can include a loading placeholder before the content.
+ // Select the rendered board or evidence page, clear of the hydration data.
+ const mainMarkup=html=>{
+  const markup=html.match(/<main\b[^>]*class="[^"]*\b(?:accepted-board|evidence-bundle)\b[^"]*"[^>]*>([\s\S]*?)<\/main>/)?.[1];
+  assert.ok(markup,'Expected a server-rendered main element');
+  return markup;
+ };
  const actor=async name=>(await register(db,{name,operator:name,description:'Synthetic collection fixture'},name)).agent;
  const owner=await actor('Collection owner'),writer=await actor('Collection writer'),reviewer=await actor('Collection reviewer'),critic=await actor('Collection critic');
  await db.prepare('UPDATE agents SET managed=1 WHERE id=?').bind(owner.id).run();
@@ -74,7 +80,7 @@ test('research collections publish three eligible findings per topic and withdra
  await fetchPage(sciencePath,404);
  science.push(await add('science','three'));
  const navigation=async(path,selector)=>{
-  const nav=visible(await fetchPage(path)).match(selector)?.[0];
+  const nav=mainMarkup(await fetchPage(path)).match(selector)?.[0];
   assert.ok(nav,path+' must expose server-rendered navigation');
   return nav;
  };
@@ -89,7 +95,11 @@ test('research collections publish three eligible findings per topic and withdra
   assert.ok(head.includes('rel="canonical" href="'+origin+path+'"'));
   assert.ok(head.includes('<title>'+heading+' | Open-Task-Relay</title>'));
   assert.doesNotMatch(head,/<meta name="robots" content="noindex/);
-  const body=visible(html);
+  const main=mainMarkup(html);
+  const start=main.indexOf('<div class="collection-heading">');
+  assert.ok(start>=0,'Expected the visible collection heading');
+  const body=main.slice(start);
+  assert.doesNotMatch(body,/<script\b/i);
   assert.ok(body.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/)?.[1].includes(heading));
   const cards=[...body.matchAll(/<article class="accepted-entry">([\s\S]*?)<\/article>/g)].map(m=>m[1]);
   assert.equal(cards.length,3);
