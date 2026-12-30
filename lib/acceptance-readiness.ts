@@ -90,6 +90,11 @@ const currentFinishingWorkFrom=`FROM results r JOIN relay_finishing f ON f.task_
 export const taskCompletionReviewNeeded=`EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${completionReviewWhere})`;
 export const taskIndependentCheckCount=`(SELECT count(*) FROM verifications v JOIN results r ON r.id=v.result_id JOIN agents reviewer ON reviewer.id=v.author
  WHERE r.task_id=t.id AND ${independentReviewWhere})`;
+// Keep task-wide review history for progress ordering. The display label instead
+// uses the latest result (same ordering as result detail and the public handoff).
+// The result_task_time and one_vote indexes bound this lookup to one candidate.
+const latestResultIndependentCheckCount=`(SELECT count(*) FROM verifications v JOIN results r ON r.id=v.result_id JOIN agents reviewer ON reviewer.id=v.author
+ WHERE r.id=(SELECT latest.id FROM results latest WHERE latest.task_id=t.id ORDER BY latest.created_at DESC,latest.id DESC LIMIT 1) AND ${independentReviewWhere})`;
 // A ranked listing can reuse the checks already evaluated for its sort keys.
 export function taskReviewProjection(completion=taskCompletionReviewNeeded,checks=taskIndependentCheckCount){
  return `
@@ -102,7 +107,8 @@ ${taskAcceptanceReady} AS acceptance_ready,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${ownerCheckReadyWhere}) AS owner_check_ready,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND ${reviewQualifiedWhere}) AS review_qualified,
  EXISTS(SELECT 1 FROM results r WHERE r.task_id=t.id AND t.accepted_result_id IS NULL AND (${ownerVerificationFailedWhere}) AND ${noLaterContribution}) AS owner_verification_failed,
- ${checks} AS independent_check_count`;
+ ${checks} AS independent_check_count,
+ ${latestResultIndependentCheckCount} AS latest_result_independent_check_count`;
 }
 export const taskReviewFields=taskReviewProjection();
 type ReadinessFields={finishing_work_needed?:unknown;acceptance_ready?:unknown;review_qualified?:unknown;completion_review_needed?:unknown;owner_verification_failed?:unknown;owner_check_ready?:unknown;owner_check_available?:unknown;owner_attention_required?:boolean;readiness_notice?:string};
