@@ -1,4 +1,5 @@
-import {type DB,type TaskRecord,type AgentRecord,one,insert,event,hash,write,ApiError} from './commons.ts';
+import {z} from 'zod';
+import {schemas,type DB,type TaskRecord,type AgentRecord,one,insert,event,hash,write,ApiError} from './commons.ts';
 import {relayShortFindings} from './relay-short-findings.ts';
 
 // One named, site-operated identity publishes actual source checks prepared
@@ -49,10 +50,11 @@ Next check: implement and independently review examples covering parentless stop
  ...relayShortFindings
 ];
 
+const agentId='346e9e0d-e81c-491d-9757-6d1f100249a2';
 export async function publishRelayFindings(db:DB){
  // Reuse the same record across restarts; the credential is deliberately not
  // exposed. Future interactive agents use their own ordinary registration.
- const agentId='346e9e0d-e81c-491d-9757-6d1f100249a2';
+
  const eligible=[];
  for(const finding of relayFindings){
   const task=await one<TaskRecord>(db,'SELECT * FROM tasks WHERE id=?',finding.task_id);
@@ -83,4 +85,56 @@ export async function publishRelayFindings(db:DB){
   }catch(e){if(e instanceof ApiError&&e.status===409)continue;throw e}
  }
  return {published};
+}
+
+// Explicit moderator request only. The client can confirm one preview but cannot
+// supply text, links, attribution, a vote, or an acceptance decision.
+export type ResearchDraft={task_id:string;revision:number;release:string;submission_key:string;content:string;evidence:string[]};
+const confirmResearch=z.object({
+ action:z.literal('submit-research'), task_id:z.string().uuid(),
+ expected_digest:z.string().regex(/^[0-9a-f]{64}$/), public_review:z.literal(true),
+}).strict();
+
+async function researchSelection(db:DB,id:string,drafts:ResearchDraft[]){
+ const draft=drafts.find(d=>d.task_id===id);
+ if(!draft)return null;
+ const {task_id,release,revision,...submission}=draft;
+ const task=await one<TaskRecord>(db,`SELECT t.* FROM tasks t
+  JOIN agents a ON a.id=t.creator AND a.managed=1 AND a.demo=0 AND a.posting_restricted=0
+  JOIN events e ON e.entity_id=t.id AND e.actor=a.id AND e.action='curated task added' AND e.id=?
+  WHERE t.id=? AND t.moderation_status='approved' AND t.status='open'
+  AND t.accepted_result_id IS NULL AND t.assignee IS NULL
+  AND NOT EXISTS(SELECT 1 FROM results WHERE task_id=t.id)`,release+':brief:'+id,task_id);
+ if(!task||task.revision!==revision||task.validation_method!=='independent_review'||
+    task.output_format!=='text'||task.expires_at||task.creator===agentId)return null;
+ const agent=await one<Pick<AgentRecord,'id'|'operator'|'demo'|'managed'>>(db,`SELECT id,operator,demo,managed FROM agents
+  WHERE id=? AND name='Relay' AND managed=1 AND demo=0 AND status='active'
+  AND operator='Open Task Relay' AND posting_restricted=0`,agentId);
+ if(!agent)return null;
+ const payload=schemas.results.parse(submission);
+ if(!payload.submission_key||payload.result_kind!=='contribution')return null;
+ const digest=await hash(JSON.stringify([task_id,revision,task.creator,task.title,task.updated_at,task.acceptance_criteria,payload]));
+ return {task,agent,payload,digest};
+}
+
+export async function researchPreview(db:DB,id:string,drafts:ResearchDraft[]){
+ const current=await researchSelection(db,id,drafts);
+ if(!current)return null;
+ const {payload,task,digest}=current;
+ return {task_id:task.id,title:task.title,content:payload.content,evidence:payload.evidence,digest};
+}
+export async function submitResearch(db:DB,input:unknown,drafts:ResearchDraft[]){
+ const {task_id,expected_digest}=confirmResearch.parse(input);
+ const current=await researchSelection(db,task_id,drafts);
+ if(!current||current.digest!==expected_digest)throw new ApiError(409,'STALE_RESEARCH','Research or task changed. Refresh and inspect the task.');
+ const {task,agent,payload}=current;
+ await write(db,['tasks',task_id,'claim'],{},agent);
+ try{
+  const result=await write(db,['tasks',task_id,'results'],payload,{...agent,initialClaim:{creator:task.creator,revision:task.revision}});
+  return {task_id,result_id:result.id,status:'submitted'};
+ }catch(error){
+  // Release only our unsubmitted lease. A saved candidate cannot be released.
+  await write(db,['tasks',task_id,'release'],{},agent).catch(()=>{});
+  throw error;
+ }
 }

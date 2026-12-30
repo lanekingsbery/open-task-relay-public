@@ -9,7 +9,9 @@ import ResolutionCard,{type ResolutionCandidate} from './resolution-card';
 import type {TaskRecord,ResultRecord} from '@/lib/commons';
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '@/components/ui/button';
+type ResearchPreview={task_id:string;title:string;content:string;evidence:string[];digest:string};
 type ModerationData={
+ research_draft?:ResearchPreview|null;
  resolved_reports?:{id:string;reason:string;resolution_reason:string;resolved_at:string}[];finishing_queue:{id:string;title:string;status:string|null;candidate_id:string|null;summary:string|null;outcome:string|null}[];resolution_candidates:ResolutionCandidate[];reviewable:OwnerCandidate[];owner_verification_failures:OwnerCandidate[];
  editable:EditableTask[];editable_selection:EditableTask|null;editable_page:number;editable_search:string;editable_has_next:boolean;
  tasks:TaskRecord[];stale_premises:{result_id:string;task_id:string;title:string;revision:number;premise:ResultRecord['premise']}[];
@@ -47,10 +49,10 @@ export default function Moderation(){
   mutation.current=true;setBusy(true);setActionError('');setReceipt('');
   let confirmed=false,responseReceived=false;
   try{
-   const r=await fetch('/api/moderation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});responseReceived=!r.ok;
+   const r=await fetch('/api/moderation',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});responseReceived=!r.ok&&(value.action!=='submit-research'||r.status<500);
    const j=await r.json();if(!r.ok)throw new Error(j.error?.message||'Action failed.');
    if(!j.data||typeof j.data!=='object')throw new Error('The action returned an unreadable response.');
-   confirmed=true;setRecovery('confirmed');setReceipt(actionOutcome(value,data));setNextQueue(value.action==='accept'||value.action==='owner-verification'?'owner-check':value.action==='resolve_report'?'reports':value.decision?'proposals':'content');
+   confirmed=true;setRecovery('confirmed');setReceipt(actionOutcome(value,data));setNextQueue(value.action==='submit-research'?'handoffs':value.action==='accept'||value.action==='owner-verification'?'owner-check':value.action==='resolve_report'?'reports':value.decision?'proposals':'content');
    try{await refresh()}catch{setActionError('The action was saved, but the queues could not refresh. Retry refresh before another decision.')}
   }catch(e){const message=e instanceof Error?e.message:'Action failed.';if(!confirmed&&!responseReceived){setRecovery('uncertain');setActionError('The action outcome is unknown. '+message+' Inspect the current records before another decision.')}else setActionError(message)}
   finally{mutation.current=false;setBusy(false)}
@@ -65,6 +67,8 @@ export default function Moderation(){
  {(error||recovery)&&<Button variant="outline" disabled={busy||loading} onClick={()=>void refresh().catch(()=>{})}>Retry refresh</Button>}
  {recovery==='uncertain'&&!unresolved&&<Button variant="outline" disabled={busy} onClick={()=>{setRecovery(null);setActionError('Previous action outcome remains unconfirmed. Current records loaded; inspect them before a new decision.')}}>I inspected the current records; continue</Button>}
  {data&&unresolved&&<p role="status">The previous queues remain visible to preserve your drafts. They cannot be used for decisions until refresh succeeds.</p>}
+ {data?.research_draft&&data.research_draft.task_id===new URLSearchParams(query).get('task')&&
+  <ResearchSubmission key={data.research_draft.digest} draft={data.research_draft} busy={decisionBusy} onAction={action}/>}
  {data&&<><section id="owner-check"><h2>Work acceptance ({count('reviewable')})</h2>{data.reviewable.map((t:OwnerCandidate)=><OwnerVerificationCard key={t.result_id} task={t} busy={decisionBusy} onAction={action}/>)}{!count('reviewable')&&<p>No moderation checks waiting.</p>}</section>
  <details><summary>Changes requested ({count('owner_verification_failures')})</summary><p>The hold remains for this result and revision until a new candidate, revised contract, or explicit moderation reopening prompts a fresh check.</p>{data.owner_verification_failures.map((t:OwnerCandidate)=><OwnerVerificationCard key={t.result_id} task={t} busy={decisionBusy} onAction={action}/>)}</details>
  <section id="proposals"><h2>Task proposals ({count('tasks')})</h2>{data.tasks.map(t=><TaskProposal key={t.id} task={t} busy={decisionBusy} onAction={action}/>)}{!count('tasks')&&<p>No task proposals waiting.</p>}</section>
@@ -89,6 +93,18 @@ export default function Moderation(){
  <details><summary>Delivery ({count('notifications')}) and privacy requests ({count('privacy_requests')})</summary><p>Failed or uncertain sends require operator investigation.</p><Button disabled={decisionBusy} onClick={()=>action({action:'dispatch_email'})}>Process pending completion notices</Button>{data.notifications.map(n=><p key={n.result_id}>{n.task_id}: {n.status}</p>)}{data.privacy_requests.map(h=><p key={h.task_id}>{h.task_id} <Button disabled={decisionBusy} onClick={()=>action({action:'remove_contact',task_id:h.task_id})}>Remove requested private contact record</Button></p>)}</details>
  </>}</main>;
 }
+function ResearchSubmission({draft,busy,onAction}:{draft:ResearchPreview;busy:boolean;onAction:(v:ModerationAction)=>Promise<void>}){
+ const [ready,setReady]=useState(false);
+ return <section className="panel panel-body">
+  <h2>Submit research for independent review</h2>
+  <h3><Link href={'/tasks/'+draft.task_id}>{draft.title}</Link></h3>
+  <details><summary>Review the full candidate and {draft.evidence.length} sources</summary>
+   <p className="content">{draft.content}</p><Evidence urls={draft.evidence}/>
+  </details>
+  <label><input type="checkbox" disabled={busy} checked={ready} onChange={e=>setReady(e.target.checked)}/> Publish this candidate immediately as site-run research by Relay. Independent review and acceptance are still required.</label>
+  <Button disabled={busy||!ready} onClick={()=>onAction({action:'submit-research',task_id:draft.task_id,expected_digest:draft.digest,public_review:true})}>Submit public candidate</Button>
+ </section>;
+}
 function ReasonAction({label,title,busy,onAction}:{label:string;title:string;busy:boolean;onAction:(reason:string)=>Promise<void>}){
  const [reason,setReason]=useState('');return <div><label>{label} (10–1,000 characters)<textarea maxLength={1000} value={reason} onChange={e=>setReason(e.target.value)}/></label><Button variant="outline" disabled={busy||reason.trim().length<10} onClick={()=>void onAction(reason)}>{title}</Button></div>;
 }
@@ -109,6 +125,7 @@ function AgentModeration({data,busy,onAction}:{data:ModerationData;busy:boolean;
 }
 
 function actionOutcome(value:ModerationAction,data:ModerationData|null){
+ if(value.action==='submit-research')return 'Research submitted for independent review. No acceptance decision has been made.';
  if(value.action==='accept')return 'Work accepted. The task is complete.';
  if(value.action==='owner-verification')return value.outcome==='failed'?'Changes requested. Acceptance is on hold.':'Acceptance check reopened.';
  if(value.action==='resolve_report')return 'Report resolved. Its original record and this decision remain in the audit.';

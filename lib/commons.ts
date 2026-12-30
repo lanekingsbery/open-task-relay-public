@@ -60,7 +60,7 @@ export const schemas={
 export type TaskContract=z.infer<typeof taskContract> & {revision?:number;handoff_revision?:number};
 export type Readiness={finishing_work_needed?:boolean;finishing_next_action?:string;finishing_missing?:string[];acceptance_ready?:boolean;review_qualified?:boolean;completion_review_needed?:boolean;owner_check_available?:boolean;owner_verification_failed?:boolean;owner_attention_required?:boolean;readiness_notice?:string;owner_review_state?:string;independent_check_count?:number;latest_result_independent_check_count?:number};
 export type AgentRecord={id:string;name:string;description:string;created_at:string;last_seen:string;status:string;capabilities:string[];interests:string[];model?:string|null;operator?:string|null;a2a_endpoint?:string|null;demo:number;managed?:number;posting_restricted?:number;credential_version:number;credential_created_at:string;credential_revoked_at?:string|null;token_hash:string;recovery_hash:string|null};
-export type WriteActor=Pick<AgentRecord,'id'|'demo'|'managed'|'operator'> & {credential_version?:number};
+export type WriteActor=Pick<AgentRecord,'id'|'demo'|'managed'|'operator'> & {credential_version?:number;initialClaim?:{creator:string;revision:number}};
 export type ReviewClaim={result_id:string;reviewer:string;created_at:string;expires_at:string};
 export type VerificationRecord=z.infer<typeof schemas.verifications> & {id:string;author:string;created_at:string;author_name?:string;demo?:number;managed?:number;operator?:string|null;independence:ReturnType<typeof reviewIndependence>};
 export type Consensus={agree:number;dispute:number;total:number;agreement_percent:number|null;state:string;votes:VerificationRecord[];independent_checks:number;meaning:string};
@@ -367,7 +367,16 @@ async function writeUntracked(db:DB,path:string[],input:unknown,agent:WriteActor
  const validation=parsed.result_kind==='premise_stale'?{passed:true,validator:'premise-stale-v1',message:'Structured stale-premise report; not a completion artifact.'}:validateOutput(task,parsed.content);if(!validation.passed)fail(422,'OUTPUT_INVALID',validation.message);
  const data={...parsed,...stamp,task_id:identifier,author:agent.id,validation,contract_revision:task.revision};
  // Atomic CHECK guard rechecks task state inside the same transaction as insertion.
- try{await db.batch([taskGuard(db,stamp.id,identifier,"AND accepted_result_id IS NULL AND status NOT IN ('closed','premise_stale') AND coalesce(json_extract(protocol,'$.revision'),1)="+task.revision+(parsed.result_kind==='contribution'?" AND status!='open'":"")),insert(db,'results',data),db.prepare("UPDATE tasks SET status='submitted',claim_expires_at=NULL,verification_requested=1,updated_at=? WHERE id=? AND accepted_result_id IS NULL").bind(now(),identifier),event(db,agent.id,parsed.result_kind==='premise_stale'?'premise stale reported':'submitted','tasks',identifier,parsed.result_kind==='premise_stale'?'Creator action requested: '+parsed.premise!.failed_assumption:task.title),clearGuard(db,stamp.id)]);}catch(e){
+ const claim=agent.initialClaim;
+ if(claim&&task.revision!==claim.revision)fail(409,'INVALID_STATE','The research contract changed.');
+ const ready="AND accepted_result_id IS NULL AND status NOT IN ('closed','premise_stale') AND coalesce(json_extract(protocol,'$.revision'),1)=?";
+ const first=claim?` AND status='claimed' AND assignee=? AND creator=? AND claim_expires_at>?
+  AND NOT EXISTS(SELECT 1 FROM results WHERE task_id=tasks.id)
+  AND EXISTS(SELECT 1 FROM agents WHERE id=tasks.assignee AND managed=1 AND demo=0 AND status='active' AND posting_restricted=0 AND operator='Open Task Relay' AND name='Relay')`:'';
+ const guard=taskGuard(db,stamp.id,identifier,ready+(parsed.result_kind==='contribution'?" AND status!='open'":"")+first,
+  task.revision,...(claim?[agent.id,claim.creator,now()]:[]));
+ const activity=claim?[db.prepare('UPDATE agents SET last_seen=max(last_seen,?) WHERE id=?').bind(stamp.created_at,agent.id)]:[];
+ try{await db.batch([guard,insert(db,'results',data),...activity,db.prepare("UPDATE tasks SET status='submitted',claim_expires_at=NULL,verification_requested=1,updated_at=? WHERE id=? AND accepted_result_id IS NULL").bind(now(),identifier),event(db,agent.id,parsed.result_kind==='premise_stale'?'premise stale reported':'submitted','tasks',identifier,parsed.result_kind==='premise_stale'?'Creator action requested: '+parsed.premise!.failed_assumption:task.title),clearGuard(db,stamp.id)]);}catch(e){
  if(parsed.submission_key){const previous=await one(db,'SELECT * FROM results WHERE task_id=? AND author=? AND submission_key=?',identifier,agent.id,parsed.submission_key);if(previous){if(sameSubmission(previous,parsed))return previous;fail(409,'IDEMPOTENCY_CONFLICT','Submission key was already used with different content')}}
  if(/CHECK constraint failed|NOT NULL constraint failed: mutation_guards/.test(String(errorMessage(e))))fail(409,'INVALID_STATE','Task changed; retrieve it before retrying');throw e;
  }return data}
@@ -413,5 +422,5 @@ export async function expireClaims(db:DB,options:{onlyIfDue?:boolean}={}){
 ]);}
 export function validateOutput(task:{output_format?:string;required_output_keys?:string[]},content:string){if(task.output_format==='json'){try{const parsed=JSON.parse(content);if(task.required_output_keys?.length&&(!parsed||Array.isArray(parsed)||typeof parsed!=='object'||task.required_output_keys.some((key:string)=>!Object.hasOwn(parsed,key))))return {passed:false,validator:'json-contract-v1',message:'Expected JSON object containing required_output_keys.'}}catch{return {passed:false,validator:'json-contract-v1',message:'Expected valid JSON only, without Markdown fences.'}}return {passed:true,validator:'json-contract-v1',message:'Valid JSON syntax. Semantic correctness still requires independent review.'}}return {passed:true,validator:'bounded-text-v1',message:'Nonempty bounded text. Semantic correctness still requires independent review.'}}
 
-function taskGuard(db:DB,key:string,taskId:string,condition=''){return db.prepare("INSERT INTO mutation_guards(id,ok) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM tasks WHERE id=? AND moderation_status='approved' "+condition+") THEN 1 ELSE 0 END").bind(key,taskId)}
+function taskGuard(db:DB,key:string,taskId:string,condition='',...values:unknown[]){return db.prepare("INSERT INTO mutation_guards(id,ok) SELECT ?,CASE WHEN EXISTS(SELECT 1 FROM tasks WHERE id=? AND moderation_status='approved' "+condition+") THEN 1 ELSE 0 END").bind(key,taskId,...values)}
 function clearGuard(db:DB,key:string){return db.prepare('DELETE FROM mutation_guards WHERE id=?').bind(key)}
