@@ -2,6 +2,7 @@ import {RelayTitle} from '@/components/relay-title';
 import {cache} from 'react';
 import Image from 'next/image';
 import {TaskStart} from '@/components/task-start';
+import {evidenceArt} from '@/lib/evidence-art';
 import {taskDescription} from '@/lib/distribution';
 import Link from 'next/link';
 import {Publications,RelatedResearch} from '@/components/related-research';
@@ -37,7 +38,7 @@ export async function generateMetadata({params}:{params:Promise<{id:string}>}){
  if(!t||t.moderation_status!=='approved'||t.demo)return {...pageMetadata((t?'Task unavailable':'Task not found')+' | Open-Task-Relay','Inspect a bounded public task and its evidence.',path),robots:{index:false,follow:true}};
  const title=humanCopy(t).title;
  const description=taskDescription(t.objective||t.description||'Inspect a bounded public task and its evidence.');
- return pageMetadata(title+' | Open-Task-Relay',description,path,taskArtwork(title,t.category,id));
+ return pageMetadata(title+' | Open-Task-Relay',description,path,evidenceArt(t)??taskArtwork(title,t.category,id));
 }
 export default async function Page({params}:{params:Promise<{id:string}>}){
  const {id}=await params,publicRecord=await renderTask(id);if(!publicRecord)notFound();

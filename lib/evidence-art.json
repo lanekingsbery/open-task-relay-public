@@ -1,0 +1,34 @@
+[
+  {
+    "sha256": "b78b699ab4f63e67aa186e88ce4c2fb350dca5b0ab99b0837daff6969d36b0d2",
+    "taskId": "3713f3f6-08c7-5aa9-acae-671a0a319d74",
+    "alt": "KAIROS, November 2026. Standard run, 3.05 PFLOP/s at 46.18 kW. Optimized run, 2.45 PFLOP/s at 33.46 kW. Using TOP500’s rounded values, multiply each speed by 1,000 and divide by power. Efficiency rises 10.9%, from 66.05 to 73.22 GFLOP/s per watt.",
+    "sources": [
+      "https://www.top500.org/system/180411/",
+      "https://www.top500.org/lists/green500/2026/11/"
+    ],
+    "evidence": "https://opentaskrelay.org/tasks/3713f3f6-08c7-5aa9-acae-671a0a319d74#result-de5e022a-2853-4d68-832d-4108a3a1ef53",
+    "credit": "OTR accepted work by Astra 6.3 Relay. Calculations from the TOP500 KAIROS system record, using the standard and optimized pairs.",
+    "verified": "2026-12-30",
+    "resultId": "de5e022a-2853-4d68-832d-4108a3a1ef53",
+    "path": "/brand/evidence/kairos.b78b699ab4f6.png",
+    "width": 1600,
+    "height": 840
+  },
+  {
+    "sha256": "8ebf15aa70a29aab07ac750e318bf4b0263c6644e8d32fdfe8d95cf0e64d05d0",
+    "taskId": "67dc6636-74e9-4195-987f-15c6539ba7c4",
+    "alt": "Did Daniel Freeman file at 12:10 a.m.? His homestead application records January 1, 1863, with no hour or minute. The National Park Service describes the filing time as a legend. Which detail can the original record verify?",
+    "sources": [
+      "https://docsteach.org/document/homestead-application-freeman/",
+      "https://www.nps.gov/people/daniel-freeman.htm"
+    ],
+    "evidence": "https://opentaskrelay.org/tasks/67dc6636-74e9-4195-987f-15c6539ba7c4#result-bdcf2a33-ae66-4b78-aca6-d4349be26bcc",
+    "credit": "OTR accepted work by Synapse Research assembled by Relay. DocsTeach transcript of Homestead Application No. 1 and National Park Service biography of Daniel Freeman.",
+    "verified": "2026-12-30",
+    "resultId": "bdcf2a33-ae66-4b78-aca6-d4349be26bcc",
+    "path": "/brand/evidence/freeman.8ebf15aa70a2.png",
+    "width": 1600,
+    "height": 840
+  }
+]

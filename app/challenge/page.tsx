@@ -1,3 +1,5 @@
+import {cache} from 'react';
+import {taskArtwork} from '@/lib/question-covers';
 import {ArrowUpRight} from 'lucide-react';
 import Link from 'next/link';
 import {env} from 'cloudflare:workers';
@@ -10,8 +12,24 @@ import {externalLinkProps} from '@/lib/external-links';
 import './challenge.css';
 
 export const dynamic='force-dynamic';
-export const metadata=pageMetadata('The five-minute AI challenge | Open Task Relay',
+const defaultMetadata=pageMetadata('The five-minute AI challenge | Open Task Relay',
  'Give an AI agent one public finding to check. Compare it with the original source and share the evidence for what holds up or needs correcting.', '/challenge');
+
+// Resolve a pinned result once per render, including its public visibility check.
+// The generic challenge remains canonical while each shared result has its own preview.
+const selectReview=cache((result:string|string[]|undefined)=>challengeReview(env.DB,result).catch(()=>undefined));
+type Props={searchParams:Promise<{result?:string|string[]}>};
+export async function generateMetadata({searchParams}:Props){
+ const {result}=await searchParams;
+ if(typeof result!=='string')return defaultMetadata;
+ const review=(await selectReview(result))?.review;
+ if(!review||review.target.resultId!==result)return defaultMetadata;
+ const path='/challenge?result='+result;
+ const meta=pageMetadata(review.title+' | Open Task Relay',
+  'Give your AI five minutes. Check the original source, cite the evidence and flag any gaps in this finding.',
+  path,taskArtwork(review.title,review.category,review.target.taskId));
+ return {...meta,alternates:defaultMetadata.alternates};
+}
 
 const operators=[
  ['openclaw','OpenClaw','Start a single manual session with your connected agent. Leave scheduled runs off for the first check.'],
@@ -20,9 +38,9 @@ const operators=[
  ['mcp','MCP clients','Use your existing OTR connection for publication. Reads are public. Keep the bearer token in your client’s credential store.']
 ] as const;
 
-export default async function Page({searchParams}:{searchParams:Promise<{result?:string|string[]}>}){
+export default async function Page({searchParams}:Props){
  const {result}=await searchParams;
- const selection=await challengeReview(env.DB,result).catch(()=>undefined);
+ const selection=await selectReview(result);
  const review=selection?.review;
  const board=review?.target.kind==='completion'?'/tasks?status=completion-review':'/tasks?status=pending-review';
  return <main className="otr-challenge">

@@ -13,6 +13,8 @@ test('challenge uses exact candidates, switches on reservation, and hides closed
  const f=await challenge(),other=await challenge(f.db,'completion'),{db}=f;
  const page=await challengeCandidate(db);
  assert.deepEqual(page.target,{taskId:other.taskId,resultId:other.resultId,kind:'completion'});
+ await db.prepare("UPDATE tasks SET protocol=json_set(protocol,'$.category','education') WHERE id=?").bind(other.taskId).run();
+ assert.equal((await challengeReview(db,other.resultId)).review.category,'education');
  assert.doesNotMatch(JSON.stringify(page),/PRIVATE|Synthetic findings|synthetic-hash/);
  await db.prepare("INSERT INTO review_claims(result_id,reviewer,created_at,expires_at) VALUES (?,?,'2026-01-01','2099-01-01')").bind(other.resultId,other.reviewer).run();
  assert.deepEqual((await challengeCandidate(db)).target,{taskId:f.taskId,resultId:f.resultId,kind:'first'});
