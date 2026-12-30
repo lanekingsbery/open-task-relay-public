@@ -749,7 +749,8 @@ assert.match(populatedHome,/id="relay-chat"/);
 // The open photo Share is a sibling of the full-card link, not nested in it.
 const openCardWithShare=populatedHome.match(/<a(?=[^>]*class="home-relay-card")(?=[^>]*href="\/tasks\/[^"]+")[^>]*>((?:(?!<\/a>)[\s\S])*)<\/a><div class="task-share task-share-compact"><button[^>]*aria-label="Share task: /);
 assert.ok(openCardWithShare,'Open Relay Share belongs next to the card link');
-assert.doesNotMatch(openCardWithShare[1],/<button\b|task-share/);
+// Cover art can use /brand/task-share/ without nesting a Share control.
+assert.doesNotMatch(openCardWithShare[1],/<button\b|\bclass="[^"]*\btask-share\b/);
 const questionHeading=populatedHome.match(/<div class="open-heading">[\s\S]*?<\/div>/)?.[0];
 assert.ok(questionHeading?.includes('class="gallery-controls"'));
 assert.doesNotMatch(questionHeading,/shuffle/i);
