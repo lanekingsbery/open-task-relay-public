@@ -122,17 +122,24 @@ test('disabled/frozen installs never touch D1; malformed source/events fail clos
  assert.ok(!JSON.stringify(records).includes(secret));
 });
 
-test('scheduled timeout fails the event within the runner bound and prevents delayed writes',async t=>{
- const {db,count}=await shadowFixture(t),prepare=db.prepare.bind(db),records=logs(t);let release;
- db.prepare=query=>{const statement=prepare(query);if(query.startsWith('WITH window'))statement.first=()=>new Promise(resolve=>{release=()=>resolve(null)});return statement};
+test('scheduled timeout fails the event within the runner bound and prevents delayed writes',{timeout:10000},async t=>{
+ const {db,count}=await shadowFixture(t),prepare=db.prepare.bind(db),records=logs(t);
+ const entered=Promise.withResolvers(),reply=Promise.withResolvers();
+ db.prepare=query=>{
+  const statement=prepare(query);
+  if(query.startsWith('WITH window'))statement.first=()=>{entered.resolve('in flight');return reply.promise};
+  return statement;
+ };
  // WebCrypto completes on the real event loop while only the deadline timer is faked.
  const wake=event();
  t.mock.timers.enable({apis:['setTimeout']});
  const pending=scheduledRelayShadow(wake,env(db));
+ // Wait for the actual read, regardless of how many event-loop turns the digest takes.
+ assert.equal(await Promise.race([entered.promise,pending]),'in flight');
  const rejected=assert.rejects(pending,/RELAY_SCHEDULED_SHADOW_FAILED/);
- for(let i=0;i<50&&!release;i++)await new Promise(resolve=>setImmediate(resolve));
- assert.ok(release);t.mock.timers.tick(RELAY_SHADOW_LIMITS.durationMs);await rejected;
- release();for(let i=0;i<20;i++)await Promise.resolve();
+ t.mock.timers.tick(RELAY_SHADOW_LIMITS.durationMs);await rejected;
+ reply.resolve(null);await new Promise(resolve=>setImmediate(resolve));
+ assert.equal((await db.prepare('SELECT status FROM relay_runs').first()).status,'failed');
  assert.equal(await count('relay_observations'),0);assert.equal(await count('relay_actions'),0);
  assert.equal(records.at(-1).code,'SHADOW_TIMEOUT');
 });
