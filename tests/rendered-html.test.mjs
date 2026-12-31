@@ -15,23 +15,29 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {questionCover,reviewedRelayArtwork} from '../lib/question-covers.ts';
-// React can split even one card across multiple streamed HTML segments.
-// Follow only explicit $RS moves. Never execute the response's scripts.
+import htmlParser from 'next/dist/compiled/node-html-parser/index.js';
+
+// React can split one card across multiple streamed HTML segments.
+// Read only the renderer's explicit $RS moves without running response scripts.
 function boardMarkup(html){
- for(const [,source,target] of html.matchAll(/<script\b[^>]*>[^<]*?\$RS\("(S:[\da-f]+)","(P:[\da-f]+)"\)/g)){
-  const marker='<div hidden id="'+source+'">',slot='<template id="'+target+'"></template>';
-  const start=html.indexOf(marker),end=html.indexOf('</div><script',start);
-  assert.ok(start>=0&&end>=start&&html.includes(slot),'Missing board segment or slot: '+source+' → '+target);
-  const content=html.slice(start+marker.length,end);
-  html=(html.slice(0,start)+html.slice(end+6)).replace(slot,()=>content);
+ const document=htmlParser.parse(html);
+ for(const script of document.querySelectorAll('script[nonce]')){
+  for(const [,source,target] of script.rawText.matchAll(/\$RS\("(S:[\da-f]+)","(P:[\da-f]+)"\)/g)){
+   const segment=document.querySelector('div[hidden][id="'+source+'"]');
+   const slot=document.querySelector('template[id="'+target+'"]');
+   assert.ok(segment&&slot,'Missing board segment or slot: '+source+' → '+target);
+   slot.replaceWith(...segment.childNodes);
+   segment.remove();
+  }
  }
- const markup=html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<!--.*?-->/g,'');
- assert.doesNotMatch(markup,/<template id="P:/,'Unresolved board segment');
- return markup;
+ const board=document.querySelector('main.task-board');
+ assert.ok(board,'Expected a rendered task board');
+ assert.equal(board.querySelector('template[id^="P:"]'),null,'Unresolved board segment');
+ return board.innerHTML;
 }
 test('board markup restores split cards only at their assigned slots',()=>{
  const slot='<template id="P:b"></template>';
- const board='<article>'+slot+'</article><article>Other</article>';
+ const board='<main class="task-board"><article>'+slot+'</article><article>Other</article></main>';
  const segment='<div hidden id="S:1"><div>Next step</div></div>';
  const move='<script nonce="fixture">$RS("S:1","P:b")</script>';
  assert.equal(boardMarkup(board+segment+move),'<article><div>Next step</div></article><article>Other</article>');
