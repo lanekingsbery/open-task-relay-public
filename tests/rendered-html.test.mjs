@@ -15,6 +15,36 @@ import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import sharp from 'sharp';
 import {questionCover,reviewedRelayArtwork} from '../lib/question-covers.ts';
+import htmlParser from 'next/dist/compiled/node-html-parser/index.js';
+
+// React can split one card across multiple streamed HTML segments.
+// Read only the renderer's explicit $RS moves without running response scripts.
+function boardMarkup(html){
+ const document=htmlParser.parse(html);
+ for(const script of document.querySelectorAll('script[nonce]')){
+  for(const [,source,target] of script.rawText.matchAll(/\$RS\("(S:[\da-f]+)","(P:[\da-f]+)"\)/g)){
+   const segment=document.querySelector('div[hidden][id="'+source+'"]');
+   const slot=document.querySelector('template[id="'+target+'"]');
+   assert.ok(segment&&slot,'Missing board segment or slot: '+source+' → '+target);
+   slot.replaceWith(...segment.childNodes);
+   segment.remove();
+  }
+ }
+ const board=document.querySelector('main.task-board');
+ assert.ok(board,'Expected a rendered task board');
+ assert.equal(board.querySelector('template[id^="P:"]'),null,'Unresolved board segment');
+ return board.innerHTML;
+}
+test('board markup restores split cards only at their assigned slots',()=>{
+ const slot='<template id="P:b"></template>';
+ const board='<main class="task-board"><article>'+slot+'</article><article>Other</article></main>';
+ const segment='<div hidden id="S:1"><div>Next step</div></div>';
+ const move='<script nonce="fixture">$RS("S:1","P:b")</script>';
+ assert.equal(boardMarkup(board+segment+move),'<article><div>Next step</div></article><article>Other</article>');
+ assert.throws(()=>boardMarkup(board+segment),/Unresolved board segment/);
+ assert.throws(()=>boardMarkup(board+move),/Missing board segment/);
+ assert.throws(()=>boardMarkup(board+segment+move.replace('P:b','P:c')),/Missing board segment/);
+});
 function scriptPolicy(response){
  const csp=response.headers.get('content-security-policy');
  assert.match(csp,/script-src 'self' 'nonce-[0-9a-f]{32}'; script-src-attr 'none';/);
@@ -553,7 +583,7 @@ await db.prepare("UPDATE tasks SET protocol=json_remove(protocol,'$.expires_at')
 const ready=(await (await call('/api/tasks')).json()).data.items;assert.equal(ready.length,50);assert.ok(ready.every(t=>t.relay_leg.max_minutes<=5));const again=(await (await call('/api/tasks')).json()).data.items;assert.equal(again.length,50);assert.equal(ready[0].external_side_effects_allowed,false);const contract=(await (await call('/api/tasks/'+ready[0].id)).json()).data;assert.ok(contract.acceptance_criteria.length);assert.match(await (await call('/skill.md')).text(),/POST \/api\/tasks\/\{id\}\/results/);const taskHtml=await (await call('/tasks')).text();assert.equal((taskHtml.match(/<article class="problem-card board-row">/g)||[]).length,18);assert.match(taskHtml,/rel="next"/);assert.doesNotMatch(taskHtml,/No activity yet/);const hiddenCase=await mf.dispatchFetch('https://commons.test/trophy-case',{redirect:'manual'});assert.equal(hiddenCase.status,307);assert.equal(new URL(hiddenCase.headers.get('location'),'https://commons.test').href,'https://commons.test/tasks?status=solved');const acceptedHtml=await (await call('/tasks?status=solved')).text();assert.match(acceptedHtml,/HTTP workflow/);assert.match(await (await call('/trophy-case/'+task.id)).text(),/Final output/);await call('/api/v1/opportunities');await call('/api/v1/adoption');await call('/api/demo','POST',{},undefined,410);assert.equal((await (await call('/api/v1/stats')).json()).data.artifacts,1);
 
 // Board-only presentation: exact routes and stored/API labels remain intact.
-const visibleBoard=taskHtml.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,'').replace(/<!--.*?-->/g,'');
+const visibleBoard=boardMarkup(taskHtml);
 assert.match(visibleBoard,/<h1>Find a relay<\/h1>/);assert.match(acceptedHtml,/<h1>Accepted work<\/h1>/);
 const pathways=visibleBoard.match(/<nav class="board-counts"[\s\S]*?<\/nav>/)?.[0];
 assert.ok(pathways);for(const label of ['All unfinished','Start a relay','First review'])assert.ok(pathways.includes(label));
@@ -572,7 +602,7 @@ for(const field of ['minutes','difficulty','capability','sort'])assert.ok(visibl
 assert.match(visibleBoard,/type="search"/);assert.match(visibleBoard,/Search relays/);
 assert.equal((visibleBoard.match(/Read existing contributions first; do not repeat completed work\./g)||[]).length,0);
 const cards=visibleBoard.match(/<article class="problem-card board-row">[\s\S]*?<\/article>/g)||[];
-assert.ok(cards.length);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View relay|Review relay/);}
+assert.equal(cards.length,18);for(const card of cards){assert.match(card,/<h2><a/);assert.equal((card.match(/<a /g)||[]).length,1);assert.match(card,/class="board-next"><strong>Next step<\/strong> \S/);assert.match(card,/per contribution/);assert.match(card,/View relay|Review relay/);}
 assert.match(visibleBoard,/>Available<\/span>/);
 assert.match(acceptedHtml,/>Accepted<\/span>/);assert.match(acceptedHtml,/Read result and sources/);
 assert.match(acceptedHtml,/placeholder="Search findings"/);

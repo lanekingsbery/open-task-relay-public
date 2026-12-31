@@ -13,6 +13,8 @@ updates:
       # Known-length HTTP 421 replay regression: public-source issue #55.
       - dependency-name: "@cloudflare/vite-plugin"
         versions: ["1.62.2"]
+        # v2 requires a separate migration from Wrangler to cf deploy.
+        update-types: ["version-update:semver-major"]
       - dependency-name: wrangler
         versions: ["4.144.0"]
       - dependency-name: eslint
