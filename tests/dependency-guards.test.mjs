@@ -80,8 +80,8 @@ test('both installed Miniflare paths retain HTTP 421 with no Location for alias 
   for(const [load,requested] of [[fromParent,declared.ws],[fromMiniflare,dependencies.ws]]){
    if(requested) assert.equal(load('ws/package.json').version,['8.21.0','8.23.0','8.23.1'].includes(requested)?'8.23.4':requested,`${parent} must retain compatible ws`);
   }
-  const expectedUndici=dependencies.undici==='7.29.0'?'7.30.1':dependencies.undici;
-  assert.equal(fromMiniflare('undici/package.json').version,expectedUndici,`Miniflare ${version} must load its compatible Undici`);
+  assert.match(dependencies.undici,/^8\./,`Miniflare ${version} must retain Undici 8`);
+  assert.equal(fromMiniflare('undici/package.json').version,dependencies.undici,`Miniflare ${version} must load its declared Undici`);
   const {Miniflare,convertV4MiniflareOptions}=await import(pathToFileURL(entry));
   const mf=new Miniflare(convertV4MiniflareOptions({modules:true,script:`
    const deliveries=[];
@@ -96,11 +96,9 @@ test('both installed Miniflare paths retain HTTP 421 with no Location for alias 
    const response=await mf.dispatchFetch('https://alias.test/',{method:'POST',body:'{}',redirect:'manual'});
    assert.equal(response.status,421);assert.equal(response.headers.get('location'),null);
    assert.equal(await response.text(),'Misdirected request');
-   // Only the two pinned legacy builds stream the body without a known length.
-   const streamed=['5.20260926.0-alpha','5.20260907.0-alpha'].includes(version);
-   const delivery={method:'POST',url:'https://alias.test/',length:streamed?null:'2',bytes:[123,125]};
+   const delivery={method:'POST',url:'https://alias.test/',length:'2',bytes:[123,125]};
    const observed=await mf.dispatchFetch('https://alias.test/');
-   assert.deepEqual(await observed.json(),streamed?[delivery]:[delivery,delivery],`HTTP 421 deliveries in Miniflare ${version}`);
+   assert.deepEqual(await observed.json(),[delivery,delivery],`HTTP 421 deliveries in Miniflare ${version}`);
   }finally{await mf.dispose();}
  }
 });

@@ -35,7 +35,9 @@ Remove the override when Satori declares a patched fflate dependency, after revi
 
 ## Miniflare HTTP 421 replay and the Undici override
 
-Wrangler **4.177.0** and its Miniflare **5.20261217.1** require Node **22.19.0** or newer. Use Node 24 for development and CI. This path uses the declared Undici **8.13.1** and ws **8.23.1**. The Vite plugin **1.62.0** retains Miniflare **5.20260926.0-alpha**. Keep the legacy Undici 7.29.0 and ws 8.21.0 requests patched to **7.30.1** and **8.23.0** respectively. Both paths use Sharp **0.35.6**.
+Use Node 24 for development and CI. Wrangler **4.177.0** loads Miniflare **5.20261217.1**. The Cloudflare Vite plugin **1.72.4** loads Miniflare **5.20261217.0**. Both paths now use their declared Undici **8.13.1**, with ws patched to **8.23.4** and Sharp to **0.35.6**. No path needs the old Undici 7 override.
+
+Keep routine plugin updates on v1 while the deployment uses Wrangler. [Cloudflare's v2 migration guide](https://developers.cloudflare.com/workers/vite-plugin/v2-beta/) describes the new configuration, the move from `dist` to `.cloudflare/output` and the requirement for `cf deploy`. Revisit the major version rule in `.github/dependabot.yml` when those changes can be tested together.
 
 The selectors include both the requested versions and their installed patches so npm 10 and 11 agree on a clean install. Retire the legacy selectors when no path needs them. The [issue #55](https://github.com/lanekingsbery/open-task-relay-public/issues/55) regression test resolves each parent's actual Miniflare, checks the installed clients and inspects every delivery.
 
